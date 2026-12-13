@@ -2,49 +2,41 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { Phone, LogOut } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "@/app/login/actions";
-import { connection } from "next/server";
 
 export default function Navbar() {
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 border-b border-zinc-200/80 bg-white/95 backdrop-blur-xl shadow-sm">
+    <header className="fixed top-0 left-0 right-0 z-50 border-b border-white/[0.08] bg-zinc-950/60 backdrop-blur-xl transition-all">
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6 lg:px-12">
-        {/* Official Brand Logo (Static - instant render) */}
-        <Link href="/" className="flex items-center gap-3">
-          <div className="relative flex items-center">
+        {/* Brand Logo in an Architectural Frosted Badge */}
+        <Link href="/" className="flex items-center gap-3 group">
+          <div className="relative flex items-center rounded-lg bg-white/95 px-3 py-1.5 shadow-md border border-white/20 transition-all duration-300 group-hover:bg-white group-hover:shadow-amber-400/10">
             <Image
               src="/PlantGrid_Logo.png"
               alt="PlantGrid South Africa"
-              width={200}
-              height={50}
+              width={160}
+              height={40}
               priority
-              className="h-10 sm:h-11 w-auto object-contain"
+              className="h-8 sm:h-9 w-auto object-contain"
             />
           </div>
         </Link>
 
         {/* Region & Direct Concierge */}
         <div className="flex items-center gap-6 sm:gap-8">
-          <div className="hidden md:flex flex-col text-right">
-            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-zinc-500">
-              OPERATIONS HUB
-            </span>
-            <span className="text-xs font-mono font-bold tracking-wider text-zinc-900">
-              Cape Town, South Africa
-            </span>
-          </div>
 
           <a
             href="tel:+27698343972"
-            className="hidden sm:flex items-center gap-2 border border-zinc-300 bg-zinc-100/60 px-4 py-2 font-mono text-xs font-medium tracking-wider text-zinc-900 hover:border-zinc-900 hover:bg-zinc-100 transition-all duration-300"
+            className="hidden sm:flex items-center gap-2 border border-white/10 bg-zinc-900/50 px-4 py-2 font-mono text-xs tracking-wider text-zinc-300 hover:border-amber-400/60 hover:text-white transition-all duration-300 rounded-md backdrop-blur-sm"
           >
-            <Phone className="h-3.5 w-3.5 text-amber-600" />
+            <Phone className="h-3.5 w-3.5 text-amber-400" />
             <span>+27 69 834 3972</span>
           </a>
 
-          {/* Dynamic Auth Indicator (Streamed via Suspense to satisfy Next.js 16) */}
+          {/* Dynamic Auth Indicator (Streamed via Suspense) */}
           <Suspense fallback={<AuthButtonSkeleton />}>
             <UserAuthControls />
           </Suspense>
@@ -55,11 +47,11 @@ export default function Navbar() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Dynamic Session Component (Reads cookies safely inside Suspense)   */
+/* Dynamic Session Component                                          */
 /* ------------------------------------------------------------------ */
 
 async function UserAuthControls() {
-  await connection(); 
+  await connection();
   const supabase = await createClient();
   const {
     data: { user },
@@ -79,7 +71,7 @@ async function UserAuthControls() {
     return (
       <Link
         href="/login"
-        className="border border-zinc-900 bg-zinc-900 text-white px-5 py-2 font-mono text-xs font-bold uppercase tracking-wider hover:bg-zinc-800 transition-colors"
+        className="rounded bg-amber-400 hover:bg-amber-300 text-zinc-950 px-6 py-2.5 font-mono text-xs font-bold uppercase tracking-widest transition-all duration-300 shadow-lg shadow-amber-400/10"
       >
         Sign In
       </Link>
@@ -87,12 +79,12 @@ async function UserAuthControls() {
   }
 
   return (
-    <div className="flex items-center gap-3 border-l border-zinc-200 pl-4">
+    <div className="flex items-center gap-3 border-l border-white/10 pl-4 font-mono">
       <div className="flex flex-col text-right">
-        <span className="font-mono text-xs font-bold text-zinc-900 max-w-[140px] truncate">
+        <span className="text-xs font-bold text-white max-w-[140px] truncate">
           {profile?.company_name || "Account"}
         </span>
-        <span className="font-mono text-[9px] uppercase tracking-wider text-amber-600 font-semibold">
+        <span className="text-[9px] uppercase tracking-wider text-amber-400 font-semibold">
           {profile?.role === "admin"
             ? "Operations Broker"
             : profile?.role === "supplier"
@@ -104,7 +96,7 @@ async function UserAuthControls() {
       {profile?.role === "admin" && (
         <Link
           href="/admin/requests"
-          className="rounded bg-zinc-900 px-3 py-1.5 font-mono text-xs text-white hover:bg-zinc-800"
+          className="rounded bg-white/10 border border-white/20 px-3 py-1.5 text-xs text-white hover:bg-white hover:text-black transition-colors"
         >
           Admin Desk
         </Link>
@@ -113,25 +105,25 @@ async function UserAuthControls() {
       {profile?.role === "supplier" && (
         <Link
           href="/partner/fleet"
-          className="rounded bg-amber-400 px-3 py-1.5 font-mono text-xs font-bold text-zinc-950 hover:bg-amber-300"
+          className="rounded bg-amber-400 px-3 py-1.5 text-xs font-bold text-zinc-950 hover:bg-amber-300 transition-colors"
         >
           My Fleet
         </Link>
       )}
 
       {profile?.role !== "admin" && profile?.role !== "supplier" && (
-                <Link
-                  href="/dashboard"
-                  className="rounded bg-amber-400 px-3 py-1.5 font-mono text-xs font-bold text-zinc-950 hover:bg-amber-300"
-                >
-                  My Site Jobs
-                </Link>
+        <Link
+          href="/dashboard"
+          className="rounded bg-amber-400 px-3 py-1.5 text-xs font-bold text-zinc-950 hover:bg-amber-300 transition-colors"
+        >
+          My Site Jobs
+        </Link>
       )}
-      
+
       <form action={logout}>
         <button
           type="submit"
-          className="flex h-8 w-8 items-center justify-center rounded border border-zinc-300 text-zinc-600 hover:text-red-600 hover:border-red-300 transition-colors"
+          className="flex h-8 w-8 items-center justify-center rounded border border-white/10 text-zinc-400 hover:text-red-400 hover:border-red-400/30 transition-colors"
           title="Sign Out"
         >
           <LogOut className="h-4 w-4" />
@@ -143,6 +135,6 @@ async function UserAuthControls() {
 
 function AuthButtonSkeleton() {
   return (
-    <div className="h-9 w-24 bg-zinc-100 border border-zinc-200 animate-pulse" />
+    <div className="h-9 w-24 rounded bg-zinc-800/60 border border-white/10 animate-pulse" />
   );
 }
