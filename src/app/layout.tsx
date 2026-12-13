@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PLANTGRID | Heavy Plant & Machinery Logistics",
-  description: "Enterprise plant hire and machinery sourcing. On-demand site dispatch.",
+  title: "PlantGrid | Heavy Plant & Machinery Logistics",
+  description: "Enterprise plant hire and machinery sourcing.",
 };
 
 export default function RootLayout({

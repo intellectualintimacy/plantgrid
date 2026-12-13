@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { AlertTriangle, ArrowDown, ChevronRight } from "lucide-react";
 import { connection } from "next/server";
+import HeroVideo from "@/components/HeroVideo";
 
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -15,9 +16,9 @@ import Navbar from "@/components/Navbar";
 import MarketplaceContainer from "@/components/marketplace/MarketplaceContainer";
 
 export const metadata: Metadata = {
-  title: "PLANTGRID | Heavy Equipment On-Demand Marketplace",
+  title: "PlantGrid",
   description:
-    "South Africa's premier plant hire marketplace. Excavators, dumpers, and lifting gear mobilized to site across Gauteng, Western Cape, and KZN.",
+    "South Africa's plant hire marketplace.",
 };
 
 /* ------------------------------------------------------------------ */
@@ -31,15 +32,7 @@ export default function HomePage() {
 
       {/* Snap Section 1: Cinematic Video Hero */}
       <section className="relative flex h-screen w-full shrink-0 snap-start flex-col justify-between overflow-hidden px-6 pb-12 pt-24 lg:px-12">
-        <video
-          autoPlay
-          loop
-          muted
-          playsInline
-          className="absolute inset-0 h-full w-full object-cover object-center brightness-[0.35] contrast-125"
-        >
-          <source src="/vidmachine.mp4" type="video/mp4" />
-        </video>
+        <HeroVideo />
 
         <div className="absolute inset-0 bg-gradient-to-b from-zinc-950/80 via-transparent to-[#09090b]" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(9,9,11,0.85)_100%)]" />
