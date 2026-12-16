@@ -13,11 +13,10 @@ export const DEFAULT_REGION: RegionKey = "western-cape";
 
 export const REGIONS: Region[] = [
   {
-    key: "western-cape",
-    label: "Greater Cape Town & Western Cape",
-    short: "Cape Town",
-    addressExample: "Street, suburb, Cape Town",
-    postcodeExample: "e.g. 7530",
+    key: "kwazulu-natal",
+    label: "KwaZulu-Natal",
+    short: "KZN",
+    hub: "Durban · Pinetown · Pietermaritzburg",
   },
 ];
 

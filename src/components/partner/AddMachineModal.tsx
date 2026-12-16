@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Plus, Loader2, Upload, ImageIcon, X } from "lucide-react";
+import { Plus, Loader2, Upload, X } from "lucide-react";
 
 interface Category {
   id: string;
@@ -36,6 +36,7 @@ export default function AddMachineModal({
   const [categoryId, setCategoryId] = useState(categories[0]?.id || "");
   const [name, setName] = useState("");
   const [unitNo, setUnitNo] = useState("");
+  const [description, setDescription] = useState("");
   const [wholesaleDaily, setWholesaleDaily] = useState("");
   const [wholesaleWeekly, setWholesaleWeekly] = useState("");
   const [mobilizationHours, setMobilizationHours] = useState("24");
@@ -76,7 +77,7 @@ export default function AddMachineModal({
     e.preventDefault();
     if (loading) return;
     if (!name.trim()) {
-      setError("Enter the equipment name.");
+      setError("Enter the equipment model and name.");
       return;
     }
     if (!wholesaleDailyNum) {
@@ -86,12 +87,14 @@ export default function AddMachineModal({
 
     setLoading(true);
     setError(null);
+
     try {
       const formData = new FormData();
       formData.append("supplier_id", supplierId);
       formData.append("category_id", categoryId);
       formData.append("name", name.trim());
       formData.append("plant_unit_number", unitNo.trim());
+      formData.append("description", description.trim());
       formData.append("wholesale_daily_rate", String(wholesaleDailyNum));
       formData.append("wholesale_weekly_rate", String(wholesaleWeeklyNum));
       formData.append("mobilization_hours", mobilizationHours);
@@ -102,20 +105,17 @@ export default function AddMachineModal({
         formData.append("imageFile", selectedFile);
       }
 
-      const result = await addPartnerMachine(formData);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
+      await addPartnerMachine(formData);
 
       setOpen(false);
       setName("");
       setUnitNo("");
+      setDescription("");
       setWholesaleDaily("");
       setWholesaleWeekly("");
       handleRemoveFile();
     } catch {
-      setError("The machine could not be added. Try again.");
+      setError("The machine could not be added. Please verify your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -127,13 +127,13 @@ export default function AddMachineModal({
         <Plus className="h-4 w-4" /> Add Machine to Network
       </DialogTrigger>
 
-      <DialogContent className="sm:max-w-lg bg-zinc-950 border-white/10 text-zinc-100 max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-xl bg-zinc-950 border-white/10 text-zinc-100 max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-mono text-lg font-bold text-white uppercase">
-            Add Equipment to PlantGrid Network
+            Deploy Equipment to PlantGrid Network
           </DialogTitle>
           <DialogDescription className="font-mono text-xs text-zinc-400">
-            Enter your wholesale payout rate and upload a machine photo.
+            Enter your wholesale payout rate, engineering specs, and upload a machine photo.
           </DialogDescription>
         </DialogHeader>
 
@@ -160,7 +160,7 @@ export default function AddMachineModal({
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
               <Label className="text-xs font-mono uppercase text-zinc-400">
-                Equipment Model & Name
+                Equipment Model &amp; Name
               </Label>
               <Input
                 placeholder="e.g. CAT 320 20-Ton Excavator"
@@ -182,6 +182,20 @@ export default function AddMachineModal({
                 className="mt-1.5 h-11 bg-zinc-900 border-zinc-700 text-zinc-100 font-mono text-sm"
               />
             </div>
+          </div>
+
+          {/* Detailed Description Write-up */}
+          <div>
+            <Label className="text-xs font-mono uppercase text-zinc-400">
+              Details About The Machine (Condition, Hammer Piping, Lowbed Access, Fuel Consumption)
+            </Label>
+            <textarea
+              rows={3}
+              placeholder="e.g. 2022 low-hour model equipped with auxiliary high-pressure hammer lines, quick-hitch, and rubber pads. Ideal for optical fibre trenching and civils in Durban/Pinetown. Rollback transportable..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="mt-1.5 w-full rounded-md border border-zinc-700 bg-zinc-900 p-3 text-xs text-zinc-100 font-mono placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-amber-400 leading-relaxed"
+            />
           </div>
 
           {/* Specs */}

@@ -46,7 +46,7 @@ export default function HomePage() {
           </h1>
 
           <p className="mt-8 max-w-xl text-base font-light leading-relaxed text-zinc-400 sm:text-lg">
-            Order construction plant like you order materials. 
+            Order construction plant like you order materials. One billing point for all your heavy duty needs. 
           </p>
 
           <div className="mt-10 flex flex-wrap items-center gap-6">

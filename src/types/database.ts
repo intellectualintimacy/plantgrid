@@ -45,6 +45,7 @@ export interface Machinery {
   id: string;
   category_id: string | null;
   name: string;
+  description: string | null;
   specs: MachinerySpecs;
   base_daily_rate: number;
   regions: string[] | null;

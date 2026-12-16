@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import MachineDetailModal from "@/components/marketplace/MachineDetailModal";
 import { useSearchParams } from "next/navigation";
 import {
   Check,
@@ -162,6 +163,7 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
       : undefined;
 
   const [regionOpen, setRegionOpen] = useState(false);
+  const [inspectingMachine, setInspectingMachine] = useState<MachineryWithCategory | null>(null);
   const [copied, setCopied] = useState(false);
   const carouselRef = useRef<HTMLDivElement>(null);
 
@@ -322,7 +324,7 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
           </span>
           <span>
             <span className="block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-              Delivering plant to site
+              Delivery region:
             </span>
             <span className="flex flex-wrap items-center gap-x-1.5">
               <span className="font-mono text-sm font-bold leading-snug text-white">
@@ -508,10 +510,18 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
                   machine={m}
                   regionKey={region.key}
                   defaultHireType={hireChoice}
+                  onInspect={() => setInspectingMachine(m)}
                 />
               </div>
             ))}
           </div>
+          {/* Machine Full Inspection Modal */}
+          <MachineDetailModal
+            machine={inspectingMachine}
+            onClose={() => setInspectingMachine(null)}
+            regionLabel={region.label}
+            regionKey={region.key}
+          />
         </div>
       )}
 
@@ -573,18 +583,23 @@ function MarketplaceCard({
   machine,
   regionKey,
   defaultHireType,
+  onInspect, // <-- ADD THIS PROP
 }: {
   machine: MachineryWithCategory;
   regionKey: RegionKey;
   defaultHireType?: HireType;
+  onInspect: () => void; // <-- ADD THIS
 }) {
   const chips = toSpecChips(machine.specs);
   const daily = Number(machine.base_daily_rate);
   const weekly = Number(machine.base_weekly_rate);
 
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-white/10 bg-zinc-900/60 transition-all duration-300 hover:border-amber-400/50 hover:bg-zinc-900 hover:shadow-2xl hover:shadow-black">
-      {/* 4:3 to match the admin uploader's crop */}
+    <article 
+      onClick={onInspect}
+      className="group flex h-full flex-col overflow-hidden rounded-xl border border-white/10 bg-zinc-900/60 transition-all duration-300 hover:border-amber-400/50 hover:bg-zinc-900 hover:shadow-2xl hover:shadow-black cursor-pointer"
+    >
+      {/* 4:3 photo */}
       <div className="relative aspect-[4/3] w-full overflow-hidden border-b border-white/[0.08] bg-zinc-950">
         {machine.image_url ? (
           <Image
@@ -596,7 +611,7 @@ function MarketplaceCard({
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2">
-            <HardHat className="h-8 w-8 text-zinc-700" aria-hidden />
+            <HardHat className="h-8 w-8 text-zinc-700" />
             <span className="font-mono text-[9px] uppercase tracking-widest text-zinc-500">
               Photo coming soon
             </span>
@@ -605,7 +620,7 @@ function MarketplaceCard({
 
         {isFastMobilization(machine) && (
           <div className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded border border-amber-400/20 bg-zinc-950/90 px-2 py-1 font-mono text-[10px] font-bold text-amber-400 backdrop-blur">
-            <Zap className="h-3 w-3 fill-amber-400" aria-hidden />
+            <Zap className="h-3 w-3 fill-amber-400" />
             <span>24H MOBILIZATION</span>
           </div>
         )}
@@ -618,6 +633,11 @@ function MarketplaceCard({
         <h3 className="line-clamp-2 font-mono text-base font-bold text-white transition-colors group-hover:text-amber-300">
           {machine.name}
         </h3>
+
+        {/* View Details Hint */}
+        <p className="mt-1 text-[11px] font-mono text-zinc-400 group-hover:text-amber-400 transition-colors">
+          Click for full civil specs &amp; dimensions →
+        </p>
 
         {chips.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -655,7 +675,8 @@ function MarketplaceCard({
           </div>
         </div>
 
-        <div className="mt-auto pt-5">
+        {/* Prevent card click bubbling when clicking the button directly */}
+        <div className="mt-auto pt-5" onClick={(e) => e.stopPropagation()}>
           <HireModal
             machine={{ id: machine.id, name: machine.name }}
             defaultHireType={defaultHireType}
