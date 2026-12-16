@@ -45,17 +45,20 @@ export interface Machinery {
   id: string;
   category_id: string | null;
   name: string;
-  description: string | null;
   specs: MachinerySpecs;
   base_daily_rate: number;
-  regions: string[] | null;
-  mobilization_hours: number | null;
   base_weekly_rate: number;
-  is_active: boolean | null;
   image_url: string | null;
+  regions?: string[] | null;
+  mobilization_hours: number | null;
+  description?: string | null;      // <-- ADD THIS WITH THE '?'
+  plant_unit_number?: string | null; // <-- ADD THIS WITH THE '?'
+  supplier_id?: string | null;
+  wholesale_daily_rate?: number | null;
+  wholesale_weekly_rate?: number | null;
+  is_active: boolean | null;
   created_at: string | null;
 }
-
 /** Shape returned by: .select("*, category:categories(id, name, slug)") */
 export interface MachineryWithCategory extends Machinery {
   category: Pick<Category, "id" | "name" | "slug"> | null;
