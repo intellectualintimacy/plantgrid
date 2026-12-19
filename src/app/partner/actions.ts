@@ -11,7 +11,7 @@ import {
   type ActionResult,
 } from "@/lib/validation";
 
-const BROKER_MARKUP_PERCENT = 0.2;
+const BROKER_MARKUP_PERCENT = 0.1;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",

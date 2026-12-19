@@ -50,7 +50,7 @@ export default function AddMachineModal({
 
   const wholesaleDailyNum = Number(wholesaleDaily) || 0;
   const wholesaleWeeklyNum = Number(wholesaleWeekly) || 0;
-  const publicDailyEst = Math.round(wholesaleDailyNum * 1.2);
+  const publicDailyEst = Math.round(wholesaleDailyNum * 1.1);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -266,7 +266,7 @@ export default function AddMachineModal({
               <div className="pt-2 border-t border-amber-400/10 flex justify-between font-mono text-[11px] text-zinc-400">
                 <span>Contractor Marketplace Listing:</span>
                 <span className="text-amber-300 font-bold">
-                  R {publicDailyEst.toLocaleString()} /day (+20% PlantGrid margin)
+                  R {publicDailyEst.toLocaleString()} /day (+10% PlantGrid margin)
                 </span>
               </div>
             )}

@@ -41,7 +41,7 @@ export default function HomePage() {
           <h1 className="max-w-4xl font-mono text-4xl font-extralight uppercase leading-[1.05] tracking-tight text-zinc-100 sm:text-6xl lg:text-7xl">
             Engineered <br />
             <span className="font-bold tracking-normal text-white">
-              Heavy Plant Sourcing.
+              Heavy Plant Hiring.
             </span>
           </h1>
 
