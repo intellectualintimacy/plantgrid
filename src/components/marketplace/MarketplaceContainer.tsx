@@ -19,7 +19,7 @@ import {
   Layers,
   Radio,
   ArrowRight,
-  MessageSquare,
+  MessageSquare
 } from "lucide-react";
 
 import HireModal from "@/components/HireModal";
@@ -40,6 +40,7 @@ import type {
   MachineryWithCategory,
   MachinerySpecs,
 } from "@/types/database";
+import Link from "next/link";
 
 /* ------------------------------------------------------------------ */
 /* Constants & Currency                                               */
@@ -540,6 +541,67 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
           )}
         </>
       )}
+
+      {/* 5. Marketplace Section Compact Footer */}
+      <footer className="mt-20 border-t border-white/[0.08] pt-10 pb-6 font-mono text-xs text-zinc-500">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-8 border-b border-white/5">
+          {/* Brand & Hub */}
+          <div className="space-y-1.5">
+          <Link href="/" className="flex items-center gap-3 group">
+            <div className="relative flex items-center rounded-lg bg-white/95 px-3 py-1.5 shadow-md border border-white/20 transition-all duration-300 group-hover:bg-white group-hover:shadow-amber-400/10">
+              <Image
+                src="/PlantGrid_Logo.png"
+                alt="PlantGrid South Africa"
+                width={160}
+                height={40}
+                priority
+                className="h-8 sm:h-9 w-auto object-contain"
+              />
+            </div>
+          </Link>
+            <span className="text-[10px] text-zinc-400">
+              Controlled Launch: {region.label}
+            </span>
+          </div>
+
+          {/* Quick Contact & Dispatch */}
+          <div className="flex flex-wrap items-center gap-6 text-zinc-400">
+            <div>
+              <span className="text-[10px] uppercase text-zinc-600 block">Direct Sourcing Desk</span>
+              <a href="tel:+27698343972" className="text-white hover:text-amber-400 transition-colors font-bold">
+                +27 69 834 3972
+              </a>
+            </div>
+
+            <div>
+              <span className="text-[10px] uppercase text-zinc-600 block">WhatsApp Dispatch</span>
+              <a 
+                href="https://wa.me/27698343972" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-emerald-400 hover:underline"
+              >
+                Chat with Desk ↗
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* Legal Links & Copyright */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-6 text-[11px] text-zinc-500">
+          <p>© {new Date().getFullYear()} PLANTGRID (PTY) LTD. ALL RIGHTS RESERVED.</p>
+
+          <div className="flex flex-wrap items-center gap-4 text-zinc-400">
+            <Link href="/terms" className="hover:text-white hover:underline transition-colors">
+              Terms of Hire
+            </Link>
+            <span>·</span>
+            <Link href="/privacy" className="hover:text-white hover:underline transition-colors">
+              Privacy Policy
+            </Link>
+          </div>
+        </div>
+      </footer>
 
       {/* Full Machine Inspection Modal */}
       <MachineDetailModal
