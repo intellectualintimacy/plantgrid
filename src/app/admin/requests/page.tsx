@@ -11,7 +11,8 @@ import {
   MapPin, 
   Calendar, 
   MessageSquare,
-  Truck 
+  Truck,
+  Layers
 } from "lucide-react";
 import BrokerActionDrawer from "@/components/admin/BrokerActionDrawer";
 
@@ -39,6 +40,13 @@ export default function AdminRequestsPage() {
 /* Types directly mapped to your Supabase schema                      */
 /* ------------------------------------------------------------------ */
 
+interface PackageItem {
+  machineId: string;
+  machineName: string;
+  quantity: number;
+  hireType: string;
+}
+
 interface HireRequestRow {
   id: string;
   customer_id: string | null;
@@ -58,6 +66,7 @@ interface HireRequestRow {
   quoted_price_to_customer: number | null;
   region: string | null;
   created_at: string;
+  fleet_package: PackageItem[] | null;
 }
 
 interface MachineRow {
@@ -189,7 +198,15 @@ async function LiveRequestsFeed() {
             const quotePrice = req.quoted_price_to_customer ? Number(req.quoted_price_to_customer) : 0;
             const margin = quotePrice - supplierCost;
 
-            const machineName = req.machinery_id ? (machineMap.get(req.machinery_id) || "Heavy Equipment") : "Custom Plant";
+            const isPackage = Array.isArray(req.fleet_package) && req.fleet_package.length > 0;
+            const totalUnits = isPackage ? req.fleet_package!.reduce((a, b) => a + b.quantity, 0) : 1;
+
+            const machineName = req.machinery_id 
+              ? (machineMap.get(req.machinery_id) || "Heavy Equipment") 
+              : isPackage 
+              ? `Project Package (${totalUnits} Units)` 
+              : "Custom Plant Request";
+
             const hireTypeStr = req.hire_type || "dry";
 
             // 1. Identify the requested machine & category
@@ -215,7 +232,7 @@ async function LiveRequestsFeed() {
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-white/[0.06]">
                   {/* Client & Machinery Column */}
                   <div className="space-y-3 max-w-xl">
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       <span
                         className={`font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 font-bold rounded ${
                           req.status === "pending"
@@ -228,14 +245,41 @@ async function LiveRequestsFeed() {
                         {req.status}
                       </span>
 
+                      {isPackage && (
+                        <span className="rounded bg-amber-400 text-zinc-950 px-2 py-0.5 font-mono text-[10px] font-bold uppercase flex items-center gap-1">
+                          <Layers className="h-3 w-3" />
+                          {totalUnits}-Unit Package
+                        </span>
+                      )}
+
                       <span className="font-mono text-sm font-bold text-white">
                         {machineName}
                       </span>
 
-                      <span className="font-mono text-xs text-amber-400 uppercase">
-                        ({hireTypeStr} hire)
-                      </span>
+                      {!isPackage && (
+                        <span className="font-mono text-xs text-amber-400 uppercase">
+                          ({hireTypeStr} hire)
+                        </span>
+                      )}
                     </div>
+
+                    {/* Multi-Machine Package Checklist */}
+                    {isPackage && (
+                      <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3.5 font-mono text-xs space-y-1.5">
+                        <span className="font-bold text-amber-300 uppercase block text-[11px] tracking-wide">
+                          Configured Fleet Package Breakdown:
+                        </span>
+                        <ul className="space-y-1 text-zinc-200">
+                          {req.fleet_package!.map((item, idx) => (
+                            <li key={idx} className="flex items-center gap-2">
+                              <span className="font-bold text-amber-400">{item.quantity}x</span>
+                              <span>{item.machineName}</span>
+                              <span className="text-[10px] text-zinc-500 uppercase">({item.hireType} hire)</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                     {/* Site Contact info */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 font-mono text-xs text-zinc-300">
@@ -261,7 +305,7 @@ async function LiveRequestsFeed() {
                       <div className="flex items-center gap-2">
                         <MapPin className="h-3.5 w-3.5 text-zinc-500" />
                         <span className="truncate max-w-[220px]">
-                          {req.site_address || "Site Address"}, {req.site_postcode || "RSA"}
+                          {req.site_address}, {req.site_postcode}
                         </span>
                       </div>
                     </div>
@@ -310,69 +354,67 @@ async function LiveRequestsFeed() {
                   </div>
                 </div>
 
-                {/* Bottom: Candidate Supplier Dispatch Bar (Filtered to stock holders) */}
+                {/* Bottom: Candidate Supplier Dispatch Bar */}
                 <div className="rounded-lg border border-white/[0.06] bg-zinc-950/60 p-4">
                   <div className="flex items-center justify-between mb-3">
                     <span className="font-mono text-[11px] uppercase tracking-wider text-amber-400 font-bold flex items-center gap-2">
                       <Truck className="h-3.5 w-3.5" />
-                      Candidate Yards With This Unit In Stock ({matchingSuppliers.length})
+                      Candidate Plant Yards in Network ({matchingSuppliers.length > 0 ? matchingSuppliers.length : allSuppliers.length})
                     </span>
                     <span className="text-[10px] font-mono text-zinc-500">
                       Masked dispatch inquiries (client info protected)
                     </span>
                   </div>
 
-                  {matchingSuppliers.length === 0 ? (
-                    <p className="font-mono text-xs text-zinc-500 py-2">
-                      No partner yards currently have this equipment active in their listed fleet. Call direct sourcing desk.
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {matchingSuppliers.slice(0, 2).map((s) => {
-                        const contactPhone = s.contact_phone || "";
-                        const cleanPhone = contactPhone.replace(/[^0-9]/g, "");
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {(matchingSuppliers.length > 0 ? matchingSuppliers : allSuppliers).slice(0, 2).map((s) => {
+                      const contactPhone = s.contact_phone || "";
+                      const cleanPhone = contactPhone.replace(/[^0-9]/g, "");
 
-                        const whatsappText = encodeURIComponent(
-                          `Hi ${s.contact_name || "Team"} (${s.company_name}), PlantGrid Logistics here.\n\nWe have a confirmed site requirement:\n- Machine: ${machineName}\n- Hire Type: ${hireTypeStr.toUpperCase()} HIRE\n- Start Date: ${req.start_date || "ASAP"}\n- Location: ${req.site_postcode || "Cape Town"}\n\nDo you have a unit available in your yard for dispatch? Please confirm rate.`
-                        );
+                      const dispatchDetails = isPackage 
+                        ? `Multi-Machine Package:\n${req.fleet_package!.map((p) => `• ${p.quantity}x ${p.machineName} (${p.hireType.toUpperCase()})`).join("\n")}`
+                        : `Machine: ${machineName}\nHire Type: ${hireTypeStr.toUpperCase()} HIRE`;
 
-                        return (
-                          <div
-                            key={s.id}
-                            className="flex items-center justify-between rounded border border-white/5 bg-zinc-900/50 p-3 font-mono text-xs"
-                          >
-                            <div>
-                              <p className="font-bold text-zinc-200">{s.company_name}</p>
-                              <p className="text-[10px] text-zinc-500">{s.depot_city || "Yard"} · {s.contact_name || "Dispatch"}</p>
-                            </div>
+                      const whatsappText = encodeURIComponent(
+                        `Hi ${s.contact_name || "Team"} (${s.company_name}), PlantGrid Logistics here.\n\nWe have a confirmed site requirement:\n${dispatchDetails}\n- Start Date: ${req.start_date || "ASAP"}\n- Location: ${req.site_postcode || "KZN"}\n\nDo you have capacity in your yard to supply? Please confirm wholesale rate.`
+                      );
 
-                            <div className="flex items-center gap-2">
-                              {contactPhone && (
-                                <a
-                                  href={`tel:${contactPhone}`}
-                                  className="border border-white/10 hover:border-white px-2.5 py-1 text-[10px] text-zinc-300 rounded transition-colors"
-                                >
-                                  Call Depot
-                                </a>
-                              )}
-
-                              {cleanPhone && (
-                                <a
-                                  href={`https://wa.me/${cleanPhone}?text=${whatsappText}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500 hover:text-black text-emerald-400 font-bold px-2.5 py-1 text-[10px] rounded transition-colors flex items-center gap-1"
-                                >
-                                  <MessageSquare className="h-3 w-3" />
-                                  WhatsApp
-                                </a>
-                              )}
-                            </div>
+                      return (
+                        <div
+                          key={s.id}
+                          className="flex items-center justify-between rounded border border-white/5 bg-zinc-900/50 p-3 font-mono text-xs"
+                        >
+                          <div>
+                            <p className="font-bold text-zinc-200">{s.company_name}</p>
+                            <p className="text-[10px] text-zinc-500">{s.depot_city || "Yard"} · {s.contact_name || "Dispatch"}</p>
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
+
+                          <div className="flex items-center gap-2">
+                            {contactPhone && (
+                              <a
+                                href={`tel:${contactPhone}`}
+                                className="border border-white/10 hover:border-white px-2.5 py-1 text-[10px] text-zinc-300 rounded transition-colors"
+                              >
+                                Call Depot
+                              </a>
+                            )}
+
+                            {cleanPhone && (
+                              <a
+                                href={`https://wa.me/${cleanPhone}?text=${whatsappText}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500 hover:text-black text-emerald-400 font-bold px-2.5 py-1 text-[10px] rounded transition-colors flex items-center gap-1"
+                              >
+                                <MessageSquare className="h-3 w-3" />
+                                WhatsApp
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             );
@@ -382,6 +424,10 @@ async function LiveRequestsFeed() {
     </>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Safe Field Extractors & Type Narrowers                              */
+/* ------------------------------------------------------------------ */
 
 function text(value: unknown): string | null {
   return typeof value === "string" ? value : null;
@@ -398,6 +444,16 @@ function amount(value: unknown): number | null {
 function rowOf(value: unknown): Record<string, unknown> | null {
   if (typeof value !== "object" || value === null) return null;
   return value as Record<string, unknown>;
+}
+
+function toPackageItems(value: unknown): PackageItem[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  return value.map((item) => ({
+    machineId: String(item?.machineId || ""),
+    machineName: String(item?.machineName || "Equipment Unit"),
+    quantity: Number(item?.quantity) || 1,
+    hireType: String(item?.hireType || "dry"),
+  }));
 }
 
 function toHireRow(value: unknown): HireRequestRow | null {
@@ -422,6 +478,7 @@ function toHireRow(value: unknown): HireRequestRow | null {
     quoted_price_to_customer: amount(row.quoted_price_to_customer),
     region: text(row.region),
     created_at: text(row.created_at) ?? "",
+    fleet_package: toPackageItems(row.fleet_package),
   };
 }
 

@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import MachineDetailModal from "@/components/marketplace/MachineDetailModal";
+import ProjectPackageModal from "@/components/marketplace/ProjectPackageModal";
 import { useSearchParams } from "next/navigation";
 import {
   Check,
@@ -363,13 +364,21 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
             >
               <X className="h-4 w-4" aria-hidden />
             </button>
-          )}
+          )}  
         </div>
 
         <div className="hidden items-center gap-2 font-mono text-xs text-zinc-400 lg:flex">
           <span>
             {regionCount} {regionCount === 1 ? "unit" : "units"} in {region.short}
           </span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <ProjectPackageModal
+            availableMachinery={machinery}
+            currentRegionKey={region.key}
+            currentRegionLabel={region.label}
+          />
         </div>
       </div>
 
