@@ -1,4 +1,4 @@
-// src/app/admin/layout.tsx
+
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
@@ -16,14 +16,13 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100 antialiased font-sans">
-      {/* Streamed Dynamic Sidebar (Wrapped in Suspense to satisfy Next.js 16) */}
+    <div className="min-h-screen bg-[#09090b] font-sans text-zinc-100 antialiased">
       <Suspense fallback={<SidebarSkeleton />}>
         <DynamicAdminSidebar />
       </Suspense>
 
-      {/* Main Content Area (Offset by sidebar width on desktop) */}
-      <div className="lg:pl-72 pt-16 lg:pt-0">
+      {/* Main content area */}
+      <div className="min-w-0 pt-16 lg:pl-72 lg:pt-0">
         {children}
       </div>
     </div>
@@ -31,15 +30,16 @@ export default function AdminLayout({
 }
 
 /* ------------------------------------------------------------------ */
-/* Dynamic Sidebar Component (Reads connection & DB inside Suspense)  */
+/* Dynamic Sidebar                                                     */
 /* ------------------------------------------------------------------ */
 
 async function DynamicAdminSidebar() {
   await connection();
+
   const supabase = await createClient();
   const adminClient = createAdminClient();
 
-  // 1. Verify User Session & Role
+  // 1. Verify user session
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -48,6 +48,7 @@ async function DynamicAdminSidebar() {
     redirect("/login");
   }
 
+  // 2. Verify user role
   const { data: profile } = await adminClient
     .from("profiles")
     .select("role")
@@ -58,38 +59,93 @@ async function DynamicAdminSidebar() {
     redirect("/partner/fleet");
   }
 
-  // 2. Fetch live network counts for the persistent sidebar
-  const [suppRes, machRes, reqRes] = await Promise.all([
-    adminClient.from("suppliers").select("id", { count: "exact", head: true }),
-    adminClient.from("machinery").select("id", { count: "exact", head: true }).eq("is_active", true),
-    adminClient.from("hire_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+  // 3. Fetch network statistics
+  const [
+    supplierResult,
+    machineryResult,
+    activeMachineryResult,
+    requestsResult,
+  ] = await Promise.all([
+    // All onboarded supplier yards
+    adminClient
+      .from("suppliers")
+      .select("id", { count: "exact", head: true }),
+
+    // All active machinery units
+    adminClient
+      .from("machinery")
+      .select("id", { count: "exact", head: true })
+      .eq("is_active", true),
+
+    // Supplier IDs belonging to active machinery
+    adminClient
+      .from("machinery")
+      .select("supplier_id")
+      .eq("is_active", true)
+      .not("supplier_id", "is", null),
+
+    // Pending job inquiries
+    adminClient
+      .from("hire_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending"),
   ]);
 
-  const supplierCount = suppRes.count ?? 0;
-  const machineryCount = machRes.count ?? 0;
-  const pendingInquiriesCount = reqRes.count ?? 0;
+  // 4. Calculate unique active supplier yards
+  const activeSupplierIds = new Set(
+    (activeMachineryResult.data ?? [])
+      .map((machine) => machine.supplier_id)
+      .filter((supplierId): supplierId is string => Boolean(supplierId))
+  );
+
+  const supplierCount = supplierResult.count ?? 0;
+  const activeSupplierCount = activeSupplierIds.size;
+  const machineryCount = machineryResult.count ?? 0;
+  const pendingInquiriesCount = requestsResult.count ?? 0;
 
   return (
     <AdminSidebar
       supplierCount={supplierCount}
+      activeSupplierCount={activeSupplierCount}
       machineryCount={machineryCount}
       pendingInquiriesCount={pendingInquiriesCount}
     />
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Sidebar Loading State                                               */
+/* ------------------------------------------------------------------ */
+
 function SidebarSkeleton() {
   return (
-    <aside className="hidden lg:flex fixed top-0 bottom-0 left-0 w-72 flex-col justify-between border-r border-white/[0.08] bg-zinc-950 p-6 animate-pulse">
-      <div className="space-y-6">
-        <div className="h-8 w-36 bg-zinc-900 rounded" />
-        <div className="h-28 bg-zinc-900/60 rounded-xl border border-white/5" />
-        <div className="space-y-2">
-          <div className="h-9 bg-zinc-900 rounded-lg" />
-          <div className="h-9 bg-zinc-900 rounded-lg" />
-          <div className="h-9 bg-zinc-900 rounded-lg" />
-        </div>
+    <>
+      {/* Mobile top bar placeholder */}
+      <div className="fixed inset-x-0 top-0 z-40 flex h-16 items-center border-b border-white/[0.08] bg-zinc-950 px-4 lg:hidden">
+        <div className="h-8 w-36 animate-pulse rounded bg-zinc-900" />
       </div>
-    </aside>
+
+      {/* Desktop sidebar placeholder */}
+      <aside className="fixed bottom-0 left-0 top-0 z-40 hidden w-72 animate-pulse flex-col border-r border-white/[0.08] bg-zinc-950 p-6 lg:flex">
+        <div className="space-y-8">
+          <div className="h-9 w-40 rounded bg-zinc-900" />
+
+          <div className="space-y-4 rounded-xl border border-white/5 bg-zinc-900/60 p-4">
+            <div className="h-4 w-full rounded bg-zinc-800" />
+            <div className="h-4 w-full rounded bg-zinc-800" />
+            <div className="h-4 w-full rounded bg-zinc-800" />
+            <div className="h-4 w-full rounded bg-zinc-800" />
+          </div>
+
+          <div className="space-y-2">
+            <div className="h-3 w-32 rounded bg-zinc-900" />
+            <div className="h-10 rounded-lg bg-zinc-900" />
+            <div className="h-10 rounded-lg bg-zinc-900" />
+            <div className="h-10 rounded-lg bg-zinc-900" />
+            <div className="h-10 rounded-lg bg-zinc-900" />
+          </div>
+        </div>
+      </aside>
+    </>
   );
 }

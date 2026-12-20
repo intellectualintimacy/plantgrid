@@ -18,12 +18,14 @@ import { logout } from "@/app/login/actions";
 
 interface SidebarProps {
   supplierCount: number;
+  activeSupplierCount: number;
   machineryCount: number;
   pendingInquiriesCount: number;
 }
 
 export default function AdminSidebar({
   supplierCount,
+  activeSupplierCount,
   machineryCount,
   pendingInquiriesCount,
 }: SidebarProps) {
@@ -132,7 +134,7 @@ export default function AdminSidebar({
           <div className="rounded-xl border border-white/10 bg-zinc-900/60 p-4 font-mono space-y-3">
             <div className="flex items-center justify-between text-xs">
               <span className="text-zinc-500 uppercase tracking-wider text-[10px]">
-                Onboarded Yards
+                Onboarded Suppliers
               </span>
               <span className="font-bold text-amber-400 text-sm">
                 {supplierCount}
@@ -141,7 +143,7 @@ export default function AdminSidebar({
 
             <div className="flex items-center justify-between text-xs">
               <span className="text-zinc-500 uppercase tracking-wider text-[10px]">
-                Active Network Plant
+                Active Machines
               </span>
               <span className="font-bold text-white text-sm">
                 {machineryCount}

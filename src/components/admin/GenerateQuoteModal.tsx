@@ -649,7 +649,7 @@ export default function GenerateQuoteModal({
               >
                 View quotations
               </Link>
-
+              
               <Button
                 type="button"
                 variant="ghost"
