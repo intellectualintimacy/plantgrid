@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enforceRoute } from "@/lib/auth/session";
+import GenerateQuoteModal from "@/components/admin/GenerateQuoteModal";
 import { isHireType, parseHireStatus, type HireStatus, type HireType } from "@/types/database";
 import { 
   Phone, 
@@ -339,18 +340,41 @@ async function LiveRequestsFeed() {
                       </p>
                     </div>
 
-                    {/* Action Drawer */}
-                    <BrokerActionDrawer
-                      request={{
-                        id: req.id,
-                        status: req.status,
-                        assigned_supplier_name: req.assigned_supplier_name,
-                        supplier_cost: req.supplier_cost,
-                        quoted_price_to_customer: req.quoted_price_to_customer,
-                        site_contact_name: req.site_contact_name || "Contractor",
-                      }}
-                      suppliers={matchingSuppliers.length > 0 ? matchingSuppliers : allSuppliers}
-                    />
+                    {/* Action Drawer & Official Quote Generator */}
+                    <div className="flex items-center gap-2">
+                      <GenerateQuoteModal
+                        request={{
+                          id: req.id,
+                          site_contact_name: req.site_contact_name || "Contractor",
+                          site_contact_phone: req.site_contact_phone || "",
+                          site_contact_email: req.site_contact_email || "",
+                          site_address: req.site_address,
+                          site_postcode: req.site_postcode,
+                          start_date: req.start_date,
+                          end_date: req.end_date,
+                          hire_type: req.hire_type,
+                          machinery_id: req.machinery_id,
+                          assigned_supplier_name: req.assigned_supplier_name,
+                          supplier_cost: req.supplier_cost,
+                          quoted_price_to_customer: req.quoted_price_to_customer,
+                        }}
+                        machineName={machineName}
+                        defaultSupplierCost={req.supplier_cost || 0}
+                        fleetPackage={req.fleet_package}
+                      />
+
+                      <BrokerActionDrawer
+                        request={{
+                          id: req.id,
+                          status: req.status,
+                          assigned_supplier_name: req.assigned_supplier_name,
+                          supplier_cost: req.supplier_cost,
+                          quoted_price_to_customer: req.quoted_price_to_customer,
+                          site_contact_name: req.site_contact_name || "Contractor",
+                        }}
+                        suppliers={matchingSuppliers.length > 0 ? matchingSuppliers : allSuppliers}
+                      />
+                    </div>
                   </div>
                 </div>
 

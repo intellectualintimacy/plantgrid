@@ -51,8 +51,8 @@ export interface Machinery {
   image_url: string | null;
   regions?: string[] | null;
   mobilization_hours: number | null;
-  description?: string | null;      // <-- ADD THIS WITH THE '?'
-  plant_unit_number?: string | null; // <-- ADD THIS WITH THE '?'
+  description?: string | null;      
+  plant_unit_number?: string | null; 
   supplier_id?: string | null;
   wholesale_daily_rate?: number | null;
   wholesale_weekly_rate?: number | null;

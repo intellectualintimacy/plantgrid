@@ -72,3 +72,72 @@
     @apply bg-background text-foreground antialiased selection:bg-amber-500 selection:text-black;
   }
 }
+
+/* Print optimization for Corporate Quotation PDF */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-quote, #printable-quote * {
+    visibility: visible;
+  }
+  #printable-quote {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    margin: 0;
+    padding: 20px;
+    border: none;
+    box-shadow: none;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .quotation-document {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: 0 !important;
+  }
+
+  .quotation-document table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .quotation-document tr,
+  .quotation-document img,
+  .quotation-document section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+}
