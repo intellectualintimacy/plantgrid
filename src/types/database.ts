@@ -1,3 +1,4 @@
+
 // src/types/database.ts
 
 export const HIRE_TYPES = ["dry", "wet"] as const;
@@ -32,14 +33,13 @@ export interface Category {
   slug: string;
   description: string | null;
   image_url: string | null;
+  parent_category_id: string | null;
 }
 
 /**
- * specs is free-form JSONB. Keys are display-ready or snake_case,
- * e.g. { dig_depth: "4.2 m", payload: "1.5 t", operating_weight: "8 t" }.
- * The UI formats keys and renders whatever is present.
+ * specs is free-form JSONB. Keys are display-ready or snake_case.
  */
-export type MachinerySpecs = Record<string, string | number | boolean | null>;
+export type MachinerySpecs = Record<string, unknown>;
 
 export interface Machinery {
   id: string;
@@ -51,17 +51,21 @@ export interface Machinery {
   image_url: string | null;
   regions?: string[] | null;
   mobilization_hours: number | null;
-  description?: string | null;      
-  plant_unit_number?: string | null; 
+  description?: string | null;
+  plant_unit_number?: string | null;
   supplier_id?: string | null;
   wholesale_daily_rate?: number | null;
   wholesale_weekly_rate?: number | null;
   is_active: boolean | null;
   created_at: string | null;
 }
-/** Shape returned by: .select("*, category:categories(id, name, slug)") */
+
+/** Shape returned by a machinery query with its category relation. */
 export interface MachineryWithCategory extends Machinery {
-  category: Pick<Category, "id" | "name" | "slug"> | null;
+  category: Pick<
+    Category,
+    "id" | "name" | "slug" | "parent_category_id"
+  > | null;
 }
 
 /** Full row, for admin/server use only. Never select this on a public page. */
@@ -70,7 +74,7 @@ export interface HireRequest {
   customer_id: string | null;
   machinery_id: string | null;
   hire_type: HireType | null;
-  start_date: string; // ISO date "YYYY-MM-DD"
+  start_date: string;
   end_date: string | null;
   site_address: string;
   site_postcode: string;
@@ -101,7 +105,7 @@ export type HireRequestInsert = Pick<
   | "notes"
   | "region"
 > & {
-  customer_id?: string | null; // attached only when a session exists
+  customer_id?: string | null;
   status?: "pending";
 };
 
@@ -110,7 +114,7 @@ export type HireRequestInsert = Pick<
  * Wholesale rates, yard identity, and fleet numbers stay on the server.
  */
 export const PUBLIC_MACHINERY_SELECT =
-  "id, category_id, name, specs, base_daily_rate, base_weekly_rate, regions, mobilization_hours, is_active, image_url, created_at, category:categories(id, name, slug)";
+  "id, category_id, name, specs, base_daily_rate, base_weekly_rate, regions, mobilization_hours, is_active, image_url, created_at, category:categories(id, name, slug, parent_category_id)";
 
 /** Customer portal columns. Broker cost and assigned yard are excluded. */
 export const CLIENT_HIRE_SELECT =
@@ -132,7 +136,10 @@ export interface ClientHireRequest {
 }
 
 function record(value: unknown): Record<string, unknown> | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+
   return value as Record<string, unknown>;
 }
 
@@ -141,16 +148,25 @@ function text(value: unknown): string | null {
 }
 
 function finite(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (
+    typeof value === "string" &&
+    value.trim() &&
+    Number.isFinite(Number(value))
+  ) {
     return Number(value);
   }
+
   return null;
 }
 
 function isSpecs(value: unknown): value is MachinerySpecs {
   const row = record(value);
   if (!row) return false;
+
   return Object.values(row).every(
     (item) =>
       item === null ||
@@ -161,17 +177,28 @@ function isSpecs(value: unknown): value is MachinerySpecs {
 }
 
 /** Copies only public machine fields. Broker columns cannot survive this mapper. */
-export function toPublicMachinery(value: unknown): MachineryWithCategory | null {
+export function toPublicMachinery(
+  value: unknown
+): MachineryWithCategory | null {
   const row = record(value);
-  if (!row || typeof row.id !== "string" || typeof row.name !== "string") return null;
+
+  if (!row || typeof row.id !== "string" || typeof row.name !== "string") {
+    return null;
+  }
 
   const categoryRow = record(row.category);
+
   const category =
     categoryRow &&
     typeof categoryRow.id === "string" &&
     typeof categoryRow.name === "string" &&
     typeof categoryRow.slug === "string"
-      ? { id: categoryRow.id, name: categoryRow.name, slug: categoryRow.slug }
+      ? {
+          id: categoryRow.id,
+          name: categoryRow.name,
+          slug: categoryRow.slug,
+          parent_category_id: text(categoryRow.parent_category_id),
+        }
       : null;
 
   return {
@@ -182,7 +209,9 @@ export function toPublicMachinery(value: unknown): MachineryWithCategory | null 
     base_daily_rate: finite(row.base_daily_rate) ?? 0,
     base_weekly_rate: finite(row.base_weekly_rate) ?? 0,
     regions: Array.isArray(row.regions)
-      ? row.regions.filter((item): item is string => typeof item === "string")
+      ? row.regions.filter(
+          (item): item is string => typeof item === "string"
+        )
       : null,
     mobilization_hours: finite(row.mobilization_hours),
     is_active: typeof row.is_active === "boolean" ? row.is_active : null,
@@ -195,7 +224,10 @@ export function toPublicMachinery(value: unknown): MachineryWithCategory | null 
 /** Customer DTO. assigned_supplier_name and supplier_cost are never copied. */
 export function toClientHire(value: unknown): ClientHireRequest | null {
   const row = record(value);
-  if (!row || typeof row.id !== "string") return null;
+
+  if (!row || typeof row.id !== "string") {
+    return null;
+  }
 
   return {
     id: row.id,
@@ -215,12 +247,17 @@ export function toClientHire(value: unknown): ClientHireRequest | null {
 
 export function toCategory(value: unknown): Category | null {
   const row = record(value);
-  if (!row || typeof row.id !== "string" || typeof row.name !== "string") return null;
+
+  if (!row || typeof row.id !== "string" || typeof row.name !== "string") {
+    return null;
+  }
+
   return {
     id: row.id,
     name: row.name,
     slug: text(row.slug) ?? "",
     description: text(row.description),
     image_url: text(row.image_url),
+    parent_category_id: text(row.parent_category_id),
   };
 }

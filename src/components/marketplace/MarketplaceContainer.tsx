@@ -1,36 +1,20 @@
-// src/components/marketplace/MarketplaceContainer.tsx
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  HardHat,
-  Link2,
-  MapPin,
-  Phone,
-  Search,
-  X,
-  Zap,
-  Layers,
-  Radio,
-  ArrowRight,
-  MessageSquare
+  Check, ChevronDown, ChevronLeft, ChevronRight, HardHat, Link2,
+  MapPin, Phone, Search, X, Zap, Radio, ArrowRight, MessageSquare,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import HireModal from "@/components/HireModal";
 import MachineDetailModal from "@/components/marketplace/MachineDetailModal";
 import ProjectPackageModal from "@/components/marketplace/ProjectPackageModal";
-
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
+  Dialog, DialogContent, DialogDescription, DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DEFAULT_REGION, REGIONS, getRegion, type RegionKey } from "@/lib/regions";
@@ -40,11 +24,6 @@ import type {
   MachineryWithCategory,
   MachinerySpecs,
 } from "@/types/database";
-import Link from "next/link";
-
-/* ------------------------------------------------------------------ */
-/* Constants & Currency                                               */
-/* ------------------------------------------------------------------ */
 
 const money = new Intl.NumberFormat("en-ZA", {
   style: "currency",
@@ -57,85 +36,143 @@ const DISPATCH_HREF = "tel:+27698343972";
 
 type FilterKey = "24h" | "dry" | "wet" | "stage-v";
 
-const FILTER_DEFS: { key: FilterKey; label: string; hint: string }[] = [
-  { key: "24h", label: "24h Site Mobilization", hint: "Machines mobilised to site within 24 hours" },
-  { key: "dry", label: "Dry Hire (Self-Operate)", hint: "Request form opens with Dry Hire selected" },
-  { key: "wet", label: "Wet Hire (With Certified Operator)", hint: "Request form opens with Wet Hire selected" },
-  { key: "stage-v", label: "Stage-V Low Emission", hint: "Machines with a Stage V emissions rating" },
+const FILTERS: { key: FilterKey; label: string }[] = [
+  { key: "24h", label: "24-hour mobilisation" },
+  { key: "dry", label: "Dry hire" },
+  { key: "wet", label: "Wet hire" },
+  { key: "stage-v", label: "Stage V emissions" },
 ];
-const FILTER_KEYS = FILTER_DEFS.map((f) => f.key);
 
 const SPEC_PRIORITY = [
   "dig_depth",
   "max_dig_depth",
   "lift_capacity",
+  "max_lift_height",
   "payload",
-  "lift_height",
-  "weight",
   "operating_weight",
+  "weight",
+  "engine_power",
+  "bucket_capacity",
   "width",
-  "fuel",
 ];
 
-/* ------------------------------------------------------------------ */
-/* Pure Helpers                                                       */
-/* ------------------------------------------------------------------ */
+const norm = (value: string) =>
+  value.toLowerCase().replace(/[-_/]+/g, " ").replace(/\s+/g, " ").trim();
 
-const norm = (s: string) =>
-  s.toLowerCase().replace(/[-_/]+/g, " ").replace(/\s+/g, " ").trim();
+function publicSpecs(machine: MachineryWithCategory): Record<string, unknown> {
+  const specs = (machine.specs ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.entries(specs).filter(([key, value]) =>
+      key !== "listing_details" &&
+      value !== null &&
+      value !== undefined &&
+      value !== "" &&
+      value !== false &&
+      typeof value !== "object"
+    )
+  );
+}
 
-function searchText(m: MachineryWithCategory) {
-  const specText = Object.entries(m.specs ?? {})
-    .map(([k, v]) => `${k} ${v ?? ""}`)
-    .join(" ");
-  return norm(`${m.name} ${m.category?.name ?? ""} ${specText}`);
+function searchableText(machine: MachineryWithCategory) {
+  const specs = publicSpecs(machine);
+  const values = Object.entries(specs).flatMap(([key, value]) => [
+    key,
+    String(value),
+  ]);
+  return norm([
+    machine.name,
+    machine.category?.name ?? "",
+    machine.description ?? "",
+    ...values,
+  ].join(" "));
 }
 
 function parseFilters(raw: string | null): Set<FilterKey> {
-  const set = new Set<FilterKey>();
+  const valid = new Set<FilterKey>();
   for (const part of (raw ?? "").split(",")) {
-    const key = part.trim() as FilterKey;
-    if (FILTER_KEYS.includes(key)) set.add(key);
+    if (FILTERS.some((filter) => filter.key === part.trim())) {
+      valid.add(part.trim() as FilterKey);
+    }
   }
-  if (set.has("dry") && set.has("wet")) set.delete("wet");
-  return set;
+
+  // Dry and wet are mutually exclusive.
+  if (valid.has("dry") && valid.has("wet")) valid.delete("wet");
+  return valid;
 }
 
-function inRegion(m: MachineryWithCategory, region: RegionKey) {
-  const r = m.regions ?? [];
-  return r.length === 0 || r.includes(region);
+function machineHireTypes(machine: MachineryWithCategory): HireType[] | null {
+  const value = (machine.specs as Record<string, unknown> | null)?.hire_types;
+  if (!Array.isArray(value)) return null;
+
+  const supported = value.filter(
+    (item): item is HireType => item === "dry" || item === "wet"
+  );
+
+  return supported.length ? supported : [];
 }
 
-function isFastMobilization(m: MachineryWithCategory) {
-  return typeof m.mobilization_hours === "number" && m.mobilization_hours <= 24;
+function supportsHireType(
+  machine: MachineryWithCategory,
+  hireType: HireType
+): boolean {
+  const supported = machineHireTypes(machine);
+
+  // Older listings may not have hire_types recorded. Do not exclude them
+  // from the catalogue, but do not claim a capability that is not recorded.
+  return supported === null || supported.includes(hireType);
+}
+
+function supportsStageV(machine: MachineryWithCategory): boolean {
+  const stage = (machine.specs as Record<string, unknown> | null)?.emission_stage;
+  return typeof stage === "string" && norm(stage) === "stage v";
+}
+
+function inRegion(machine: MachineryWithCategory, region: RegionKey) {
+  const regions = machine.regions ?? [];
+  return regions.length === 0 || regions.includes(region);
+}
+
+function isFastMobilization(machine: MachineryWithCategory) {
+  return (
+    typeof machine.mobilization_hours === "number" &&
+    Number.isFinite(machine.mobilization_hours) &&
+    machine.mobilization_hours <= 24
+  );
 }
 
 function toSpecChips(specs: MachinerySpecs | null, max = 3) {
-  const rank = (k: string) => {
-    const i = SPEC_PRIORITY.indexOf(k);
-    return i === -1 ? 99 : i;
-  };
-  return Object.entries(specs ?? {})
-    .filter(([, v]) => v !== null && v !== false && v !== "")
-    .sort(([a], [b]) => rank(a) - rank(b))
-    .slice(0, max)
-    .map(([key, v]) => ({
-      key,
-      label: key.replace(/[_-]+/g, " "),
-      value: v === true ? "Yes" : String(v),
-    }));
+  const entries = Object.entries((specs ?? {}) as Record<string, unknown>)
+    .filter(([key, value]) =>
+      key !== "listing_details" &&
+      value !== null &&
+      value !== undefined &&
+      value !== "" &&
+      value !== false &&
+      typeof value !== "object"
+    )
+    .sort(([a], [b]) => {
+      const ai = SPEC_PRIORITY.indexOf(a);
+      const bi = SPEC_PRIORITY.indexOf(b);
+      return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+    });
+
+  return entries.slice(0, max).map(([key, value]) => ({
+    key,
+    label: key.replace(/[_-]+/g, " "),
+    value: value === true ? "Yes" : String(value),
+  }));
 }
 
-function writeParams(mutate: (p: URLSearchParams) => void) {
+function writeParams(mutate: (params: URLSearchParams) => void) {
   const params = new URLSearchParams(window.location.search);
   mutate(params);
-  const qs = params.toString();
-  window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}#fleet`);
+  const query = params.toString();
+  window.history.replaceState(
+    null,
+    "",
+    `${window.location.pathname}${query ? `?${query}` : ""}#fleet`
+  );
 }
-
-/* ------------------------------------------------------------------ */
-/* Main Container Component                                           */
-/* ------------------------------------------------------------------ */
 
 interface Props {
   machinery: MachineryWithCategory[];
@@ -148,7 +185,7 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
   const urlQuery = searchParams.get("query") ?? "";
   const region = getRegion(searchParams.get("region"));
   const filters = parseFilters(searchParams.get("filter"));
-  const only24h = filters.has("24h");
+
   const hireChoice: HireType | undefined = filters.has("wet")
     ? "wet"
     : filters.has("dry")
@@ -157,11 +194,11 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
 
   const [regionOpen, setRegionOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [inspectingMachine, setInspectingMachine] = useState<MachineryWithCategory | null>(null);
-  const carouselRef = useRef<HTMLDivElement>(null);
-
-  /* ---- Debounced Search ---- */
   const [queryInput, setQueryInput] = useState(urlQuery);
+  const [inspectingMachine, setInspectingMachine] =
+    useState<MachineryWithCategory | null>(null);
+
+  const carouselRef = useRef<HTMLDivElement>(null);
   const lastWritten = useRef(urlQuery);
 
   useEffect(() => {
@@ -174,164 +211,257 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
   useEffect(() => {
     const value = queryInput.trim();
     if (value === lastWritten.current) return;
-    const t = setTimeout(() => {
+
+    const timeout = window.setTimeout(() => {
       lastWritten.current = value;
-      writeParams((p) => (value ? p.set("query", value) : p.delete("query")));
+      writeParams((params) => {
+        if (value) params.set("query", value);
+        else params.delete("query");
+      });
     }, 280);
-    return () => clearTimeout(t);
+
+    return () => window.clearTimeout(timeout);
   }, [queryInput]);
 
-  function clearSearch() {
-    lastWritten.current = "";
-    setQueryInput("");
-    writeParams((p) => p.delete("query"));
-  }
-
-  function scrollCarousel(direction: "left" | "right") {
-    if (carouselRef.current) {
-      const scrollAmount = direction === "left" ? -360 : 360;
-      carouselRef.current.scrollBy({ left: scrollAmount, behavior: "smooth" });
-    }
-  }
-
-  /* ---- Filtering Logic ---- */
   const indexed = useMemo(
-    () => machinery.map((m) => ({ m, text: searchText(m) })),
+    () => machinery.map((machine) => ({
+      machine,
+      text: searchableText(machine),
+    })),
     [machinery]
   );
 
   const baseFiltered = useMemo(() => {
     const tokens = norm(urlQuery).split(" ").filter(Boolean);
+
     return indexed
-      .filter(({ m, text }) => {
-        if (!inRegion(m, region.key)) return false;
-        if (only24h && !isFastMobilization(m)) return false;
-        return tokens.every((t) => text.includes(t));
+      .filter(({ machine, text }) => {
+        if (!machine.is_active) return false;
+        if (!inRegion(machine, region.key)) return false;
+        if (filters.has("24h") && !isFastMobilization(machine)) return false;
+        if (filters.has("dry") && !supportsHireType(machine, "dry")) return false;
+        if (filters.has("wet") && !supportsHireType(machine, "wet")) return false;
+        if (filters.has("stage-v") && !supportsStageV(machine)) return false;
+
+        return tokens.every((token) => text.includes(token));
       })
-      .map((x) => x.m);
-  }, [indexed, region.key, only24h, urlQuery]);
+      .map(({ machine }) => machine);
+  }, [indexed, region.key, urlQuery, filters]);
+
+  const parentCategories = useMemo(
+    () => categories.filter((category) => !category.parent_category_id),
+    [categories]
+  );
+
+  const childrenByParent = useMemo(() => {
+    const map = new Map<string, Category[]>();
+
+    for (const category of categories) {
+      if (!category.parent_category_id) continue;
+      const existing = map.get(category.parent_category_id) ?? [];
+      existing.push(category);
+      map.set(category.parent_category_id, existing);
+    }
+
+    return map;
+  }, [categories]);
+
+  const activeCategory = categories.find(
+    (category) => category.slug === urlCategory
+  ) ?? null;
+
+  const activeParent = activeCategory?.parent_category_id
+    ? categories.find((category) => category.id === activeCategory.parent_category_id) ?? null
+    : activeCategory;
+
+  const activeChildren = activeParent
+    ? childrenByParent.get(activeParent.id) ?? []
+    : [];
+
+  const visible = useMemo(() => {
+    if (!activeCategory) return baseFiltered;
+
+    // Selecting a parent shows every child equipment type beneath it.
+    if (!activeCategory.parent_category_id) {
+      const childIds = new Set(
+        (childrenByParent.get(activeCategory.id) ?? []).map((child) => child.id)
+      );
+
+      return baseFiltered.filter(
+        (machine) =>
+          machine.category_id === activeCategory.id ||
+          (machine.category_id !== null && childIds.has(machine.category_id))
+      );
+    }
+
+    return baseFiltered.filter(
+      (machine) => machine.category_id === activeCategory.id
+    );
+  }, [activeCategory, baseFiltered, childrenByParent]);
 
   const counts = useMemo(() => {
-    const c = new Map<string, number>();
-    for (const m of baseFiltered) {
-      if (m.category_id) c.set(m.category_id, (c.get(m.category_id) ?? 0) + 1);
+    const result = new Map<string, number>();
+
+    for (const machine of baseFiltered) {
+      if (!machine.category_id) continue;
+
+      result.set(
+        machine.category_id,
+        (result.get(machine.category_id) ?? 0) + 1
+      );
+
+      const child = categories.find((category) => category.id === machine.category_id);
+      if (child?.parent_category_id) {
+        result.set(
+          child.parent_category_id,
+          (result.get(child.parent_category_id) ?? 0) + 1
+        );
+      }
     }
-    return c;
-  }, [baseFiltered]);
 
-  const activeCategory = categories.find((c) => c.slug === urlCategory) ?? null;
-  const visible = activeCategory
-    ? baseFiltered.filter((m) => m.category_id === activeCategory.id)
-    : baseFiltered;
+    return result;
+  }, [baseFiltered, categories]);
 
-  const regionCount = useMemo(
-    () => machinery.filter((m) => inRegion(m, region.key)).length,
+  const regionMachinery = useMemo(
+    () => machinery.filter(
+      (machine) => machine.is_active && inRegion(machine, region.key)
+    ),
     [machinery, region.key]
   );
+
+  const regionCount = regionMachinery.length;
   const hasActiveFilters = Boolean(urlQuery || activeCategory || filters.size);
 
-  const setCategory = (slug: string | null) =>
-    writeParams((p) => (slug ? p.set("category", slug) : p.delete("category")));
+  function setCategory(slug: string | null) {
+    writeParams((params) => {
+      if (slug) params.set("category", slug);
+      else params.delete("category");
+    });
+  }
 
-  function selectRegion(key: RegionKey) {
-    writeParams((p) => (key === DEFAULT_REGION ? p.delete("region") : p.set("region", key)));
-    setRegionOpen(false);
+  function toggleFilter(key: FilterKey) {
+    const next = new Set(filters);
+
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+
+    if (key === "dry" && next.has("dry")) next.delete("wet");
+    if (key === "wet" && next.has("wet")) next.delete("dry");
+
+    writeParams((params) => {
+      if (next.size) params.set("filter", [...next].join(","));
+      else params.delete("filter");
+    });
+  }
+
+  function clearSearch() {
+    lastWritten.current = "";
+    setQueryInput("");
+    writeParams((params) => params.delete("query"));
   }
 
   function clearAll() {
     lastWritten.current = "";
     setQueryInput("");
-    writeParams((p) => {
-      p.delete("category");
-      p.delete("query");
-      p.delete("filter");
+    writeParams((params) => {
+      params.delete("category");
+      params.delete("query");
+      params.delete("filter");
+    });
+  }
+
+  function selectRegion(key: RegionKey) {
+    writeParams((params) => {
+      if (key === DEFAULT_REGION) params.delete("region");
+      else params.set("region", key);
+    });
+    setRegionOpen(false);
+  }
+
+  function scrollCarousel(direction: "left" | "right") {
+    carouselRef.current?.scrollBy({
+      left: direction === "left" ? -360 : 360,
+      behavior: "smooth",
     });
   }
 
   async function shareView() {
     const url = window.location.href;
-    const touch = window.matchMedia("(pointer: coarse)").matches;
-    if (touch && navigator.share) {
+
+    if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
       try {
         await navigator.share({ title: "PlantGrid fleet", url });
         return;
-      } catch (err) {
-        if ((err as Error).name === "AbortError") return;
+      } catch (error) {
+        if ((error as Error).name === "AbortError") return;
       }
     }
+
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      /* clipboard blocked */
+      setCopied(false);
     }
   }
 
-  const railBtn = (active: boolean, empty: boolean) =>
-    `group flex shrink-0 items-center gap-3 rounded-lg border px-5 py-3 font-mono text-xs uppercase tracking-wider transition-all cursor-pointer ${
+  const railButton = (active: boolean, empty: boolean) =>
+    `group flex shrink-0 items-center gap-3 rounded-lg border px-5 py-3 font-mono text-xs uppercase tracking-wider transition-all ${
       active
-        ? "border-amber-400 bg-amber-400 font-bold text-zinc-950 shadow-lg shadow-amber-400/10"
+        ? "border-amber-400 bg-amber-400 font-bold text-zinc-950"
         : empty
-          ? "border-white/5 bg-zinc-900/30 text-zinc-600 hover:border-white/20"
+          ? "border-white/5 bg-zinc-900/30 text-zinc-600"
           : "border-white/10 bg-zinc-900/50 text-zinc-300 hover:border-white/30 hover:bg-zinc-900"
     }`;
 
-  const countCls = (active: boolean) =>
+  const countClass = (active: boolean) =>
     `rounded px-1.5 py-0.5 text-[10px] ${
       active ? "bg-black font-bold text-amber-400" : "bg-zinc-800 text-zinc-400"
     }`;
 
   return (
     <div className="space-y-6">
-      {/* 1. Region Command & Search Bar */}
+      {/* Region and search */}
       <div className="flex flex-col items-stretch justify-between gap-4 rounded-xl border border-white/10 bg-zinc-900/80 p-4 shadow-2xl backdrop-blur-md sm:p-5 md:flex-row md:items-center">
         <button
           type="button"
           onClick={() => setRegionOpen(true)}
           aria-haspopup="dialog"
-          className="group flex items-center gap-3 border-b border-white/10 pb-3 text-left md:border-b-0 md:border-r md:pb-0 md:pr-6 cursor-pointer"
+          className="group flex cursor-pointer items-center gap-3 border-b border-white/10 pb-3 text-left md:border-b-0 md:border-r md:pb-0 md:pr-6"
         >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/20 bg-amber-400/10 text-amber-400">
-            <MapPin className="h-5 w-5" aria-hidden />
+            <MapPin className="h-5 w-5" />
           </span>
           <span>
             <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-              Delivery Region:
-              {region.isActive ? (
-                <span className="inline-flex items-center gap-1 text-zinc-500 font-bold">
-                  Live
-                </span>
-              ) : (
-                <span className="text-zinc-500 font-normal">Expanding Soon</span>
-              )}
+              Delivery region:
+              <span className="font-bold text-zinc-500">
+                {region.isActive ? "Live" : "Expanding soon"}
+              </span>
             </span>
             <span className="flex flex-wrap items-center gap-x-1.5">
-              <span className="font-mono text-sm font-bold leading-snug text-white">
-                {region.label}
-              </span>
-              <span className="flex items-center font-mono text-xs text-amber-400 group-hover:text-amber-300">
-                Change <ChevronDown className="ml-0.5 h-3 w-3" aria-hidden />
+              <span className="font-mono text-sm font-bold text-white">{region.label}</span>
+              <span className="flex items-center font-mono text-xs text-amber-400">
+                Change <ChevronDown className="ml-0.5 h-3 w-3" />
               </span>
             </span>
           </span>
         </button>
 
         <div className="relative max-w-xl flex-1">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500"
-            aria-hidden
-          />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
           <input
-            type="text"
+            type="search"
             inputMode="search"
-            enterKeyHint="search"
             autoComplete="off"
             aria-label="Search equipment"
-            placeholder="Search equipment (e.g. 13-Ton, Telehandler, dig depth)…"
+            placeholder="Search equipment, make, model or specification..."
             value={queryInput}
-            onChange={(e) => setQueryInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && clearSearch()}
+            onChange={(event) => setQueryInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") clearSearch();
+            }}
             className="w-full rounded-lg border border-white/10 bg-zinc-950 py-3 pl-10 pr-10 font-mono text-base text-zinc-200 placeholder:text-zinc-600 focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400 sm:py-2.5 sm:text-sm"
           />
           {queryInput && (
@@ -339,40 +469,79 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
               type="button"
               onClick={clearSearch}
               aria-label="Clear search"
-              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-zinc-500 transition-colors hover:text-white cursor-pointer"
+              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-zinc-500 hover:text-white"
             >
-              <X className="h-4 w-4" aria-hidden />
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>
 
         <div className="hidden items-center gap-2 font-mono text-xs text-zinc-400 lg:flex">
-          <span>
-            {regionCount} {regionCount === 1 ? "unit" : "units"} in {region.short}
-          </span>
+          {regionCount} {regionCount === 1 ? "unit" : "units"} in {region.short}
         </div>
       </div>
 
-      {/* 2. HIGH-IMPACT MULTI-MACHINE PROJECT PACKAGE BANNER */}
+      {/* Actual working filters */}
       {region.isActive && (
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 sm:p-5 backdrop-blur-md">
+        <section className="space-y-3">
+          <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Refine equipment
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {FILTERS.map((filter) => {
+              const active = filters.has(filter.key);
+
+              return (
+                <button
+                  key={filter.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleFilter(filter.key)}
+                  className={`rounded-lg border px-3 py-2 font-mono text-[10px] uppercase tracking-wider transition-colors ${
+                    active
+                      ? "border-amber-400 bg-amber-400/10 text-amber-300"
+                      : "border-white/10 bg-zinc-900/50 text-zinc-400 hover:border-white/25 hover:text-white"
+                  }`}
+                >
+                  {active && <Check className="mr-1 inline h-3 w-3" />}
+                  {filter.label}
+                </button>
+              );
+            })}
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearAll}
+                className="px-3 py-2 font-mono text-[10px] uppercase tracking-wider text-zinc-500 underline hover:text-white"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Multi-machine project enquiry */}
+      {region.isActive && (
+        <div className="flex flex-col items-stretch justify-between gap-4 rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 backdrop-blur-md sm:flex-row sm:items-center sm:p-5">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="rounded bg-amber-400 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-zinc-950">
-                Bulk Sourcing
-              </span>
-            </div>
-            <h3 className="font-mono text-base font-bold text-white uppercase">
+            <span className="rounded bg-amber-400 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-zinc-950">
+              Bulk sourcing
+            </span>
+            <h3 className="font-mono text-base font-bold uppercase text-white">
               Need multiple machines?
             </h3>
             <p className="font-mono text-xs text-zinc-400">
-              Configure full equipment packages (e.g. 3x Excavators, 4x Dumpers, 1x Telehandler) with custom project scopes.
+              Submit a project equipment package for coordinated sourcing.
             </p>
           </div>
 
           <div className="shrink-0">
             <ProjectPackageModal
-              availableMachinery={machinery}
+              availableMachinery={regionMachinery}
               currentRegionKey={region.key}
               currentRegionLabel={region.label}
             />
@@ -380,62 +549,50 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
         </div>
       )}
 
-      {/* 3. CONTROLLED LAUNCH GATE: If region is not active, display expansion notice */}
+      {/* Region launch gate */}
       {!region.isActive ? (
-        <div className="rounded-2xl border border-white/10 bg-zinc-900/40 p-8 sm:p-12 text-center space-y-6">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-amber-400/20 bg-amber-400/10 text-amber-400">
-            <Radio className="h-8 w-8 animate-pulse" />
-          </div>
-
-          <div className="max-w-xl mx-auto space-y-2">
-            <span className="font-mono text-xs uppercase tracking-widest text-amber-400 font-bold">
-              Controlled Regional Rollout
+        <div className="space-y-6 rounded-2xl border border-white/10 bg-zinc-900/40 p-8 text-center sm:p-12">
+          <Radio className="mx-auto h-10 w-10 text-amber-400" />
+          <div className="mx-auto max-w-xl space-y-2">
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-amber-400">
+              Controlled regional rollout
             </span>
-            <h2 className="font-mono text-2xl sm:text-3xl font-bold uppercase text-white">
-              Operations in {region.label} Activating Soon
+            <h2 className="font-mono text-2xl font-bold uppercase text-white sm:text-3xl">
+              Operations in {region.label} activating soon
             </h2>
-            <p className="text-sm text-zinc-400 font-sans leading-relaxed pt-1">
-              PlantGrid is currently executing a controlled launch focused exclusively on the{" "}
-              <strong className="text-white font-mono">Durban, Pinetown, and Pietermaritzburg</strong> infrastructure corridors.
-              Partner plant yards in {region.short} are currently being audited and onboarded.
+            <p className="pt-1 text-sm leading-relaxed text-zinc-400">
+              PlantGrid is currently focused on the Durban, Pinetown and
+              Pietermaritzburg infrastructure corridors. Contact the dispatch
+              desk to discuss requirements outside the active network.
             </p>
           </div>
 
-          {/* Action CTAs for Inactive Region */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
+          <div className="flex flex-col items-center justify-center gap-4 pt-2 sm:flex-row">
             <button
+              type="button"
               onClick={() => selectRegion("kwazulu-natal")}
-              className="w-full sm:w-auto h-12 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-mono text-xs font-bold uppercase tracking-wider px-6 flex items-center justify-center gap-2 transition-all shadow-lg cursor-pointer"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-6 font-mono text-xs font-bold uppercase tracking-wider text-zinc-950 hover:bg-amber-300 sm:w-auto"
             >
-              <span>Switch to Active KZN Network (Durban/PMB)</span>
-              <ArrowRight className="h-4 w-4" />
+              Switch to active KZN network <ArrowRight className="h-4 w-4" />
             </button>
 
             <a
               href={`https://wa.me/27698343972?text=${encodeURIComponent(
-                `Hi PlantGrid Operations, I have a civil requirement in ${region.label}. Do you have cross-border or inter-provincial lowbed capacity available?`
+                `Hi PlantGrid Operations, I have a civil requirement in ${region.label}. Can you assist with inter-provincial sourcing?`
               )}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full sm:w-auto h-12 rounded-lg border border-white/15 bg-zinc-900 hover:border-white/30 text-white font-mono text-xs font-medium px-6 flex items-center justify-center gap-2 transition-all"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-white/15 px-6 font-mono text-xs text-white hover:border-white/30 sm:w-auto"
             >
               <MessageSquare className="h-4 w-4 text-emerald-400" />
-              <span>Inquire on Inter-Provincial Mobilization</span>
+              Contact dispatch
             </a>
           </div>
-
-          <p className="font-mono text-xs text-zinc-500 pt-2">
-            Plant yards in {region.short} interested in listing equipment can register at{" "}
-            <a href="/login" className="text-amber-400 underline">
-              plantgrid.co.za/login
-            </a>.
-          </p>
         </div>
       ) : (
-        /* Active Region View: Categories + Machinery Carousel */
         <>
-          {/* Category Rails */}
-          <div className="space-y-3 pt-2">
+          {/* Parent category rail */}
+          <section className="space-y-3 pt-2">
             <div className="flex items-center justify-between gap-4">
               <h2 className="font-mono text-sm uppercase tracking-wider text-zinc-400">
                 Browse machinery categories
@@ -447,12 +604,12 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
                 <button
                   type="button"
                   onClick={shareView}
-                  className="flex items-center gap-1.5 font-mono text-xs text-zinc-400 transition-colors hover:text-white cursor-pointer"
+                  className="flex items-center gap-1.5 font-mono text-xs text-zinc-400 hover:text-white"
                 >
                   {copied ? (
-                    <Check className="h-3.5 w-3.5 text-amber-400" aria-hidden />
+                    <Check className="h-3.5 w-3.5 text-amber-400" />
                   ) : (
-                    <Link2 className="h-3.5 w-3.5" aria-hidden />
+                    <Link2 className="h-3.5 w-3.5" />
                   )}
                   {copied ? "Link copied" : "Share this view"}
                 </button>
@@ -464,32 +621,80 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
                 type="button"
                 onClick={() => setCategory(null)}
                 aria-pressed={!activeCategory}
-                className={railBtn(!activeCategory, false)}
+                className={railButton(!activeCategory, false)}
               >
-                <span>All Machinery</span>
-                <span className={countCls(!activeCategory)}>{baseFiltered.length}</span>
+                All machinery
+                <span className={countClass(!activeCategory)}>{baseFiltered.length}</span>
               </button>
 
-              {categories.map((c) => {
-                const n = counts.get(c.id) ?? 0;
-                const active = activeCategory?.id === c.id;
+              {parentCategories.map((category) => {
+                const active = activeParent?.id === category.id;
+                const count = counts.get(category.id) ?? 0;
+
                 return (
                   <button
-                    key={c.id}
+                    key={category.id}
                     type="button"
-                    onClick={() => setCategory(c.slug)}
+                    onClick={() => setCategory(category.slug)}
                     aria-pressed={active}
-                    className={railBtn(active, n === 0)}
+                    className={railButton(active, count === 0)}
                   >
-                    <span>{c.name}</span>
-                    <span className={countCls(active)}>{n}</span>
+                    {category.name}
+                    <span className={countClass(active)}>{count}</span>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </section>
 
-          {/* Results Carousel */}
+          {/* Child equipment-type rail */}
+          {activeParent && activeChildren.length > 0 && (
+            <section className="space-y-2">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-zinc-500">
+                {activeParent.name} equipment types
+              </p>
+
+              <div className="flex gap-2 overflow-x-auto pb-2 [scrollbar-width:none]">
+                <button
+                  type="button"
+                  onClick={() => setCategory(activeParent.slug)}
+                  aria-pressed={activeCategory?.id === activeParent.id}
+                  className={`shrink-0 rounded-md border px-3 py-2 font-mono text-[10px] uppercase ${
+                    activeCategory?.id === activeParent.id
+                      ? "border-amber-400 text-amber-300"
+                      : "border-white/10 text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  All {activeParent.name}
+                </button>
+
+                {activeChildren.map((child) => {
+                  const active = activeCategory?.id === child.id;
+
+                  return (
+                    <button
+                      key={child.id}
+                      type="button"
+                      onClick={() => setCategory(child.slug)}
+                      aria-pressed={active}
+                      className={`shrink-0 rounded-md border px-3 py-2 font-mono text-[10px] uppercase ${
+                        active
+                          ? "border-amber-400 bg-amber-400/10 text-amber-300"
+                          : "border-white/10 text-zinc-400 hover:text-white"
+                      }`}
+                    >
+                      {child.name}
+                      <span className="ml-2 text-zinc-600">
+                        {counts.get(child.id) ?? 0}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Machinery results */}
           {visible.length === 0 ? (
             <EmptyState
               query={urlQuery}
@@ -499,111 +704,105 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
               onChangeRegion={() => setRegionOpen(true)}
             />
           ) : (
-            <div className="relative space-y-4 pt-2">
+            <section className="relative space-y-4 pt-2">
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => scrollCarousel("left")}
                   aria-label="Previous machinery"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-zinc-900 text-zinc-300 transition-colors hover:border-amber-400 hover:text-white cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-zinc-900 text-zinc-300 hover:border-amber-400 hover:text-white"
                 >
-                  <ChevronLeft className="h-4 w-4" aria-hidden />
+                  <ChevronLeft className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => scrollCarousel("right")}
                   aria-label="Next machinery"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-zinc-900 text-zinc-300 transition-colors hover:border-amber-400 hover:text-white cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-zinc-900 text-zinc-300 hover:border-amber-400 hover:text-white"
                 >
-                  <ChevronRight className="h-4 w-4" aria-hidden />
+                  <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
 
               <div
                 ref={carouselRef}
-                className="flex gap-6 overflow-x-auto pb-4 pt-1 snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                className="flex snap-x snap-mandatory gap-6 overflow-x-auto pb-4 pt-1 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
-                {visible.map((m) => (
+                {visible.map((machine) => (
                   <div
-                    key={m.id}
-                    className="w-[280px] sm:w-[320px] md:w-[340px] shrink-0 snap-start flex flex-col"
+                    key={machine.id}
+                    className="flex w-[280px] shrink-0 snap-start flex-col sm:w-[320px] md:w-[340px]"
                   >
                     <MarketplaceCard
-                      machine={m}
+                      machine={machine}
                       regionKey={region.key}
                       defaultHireType={hireChoice}
-                      onInspect={() => setInspectingMachine(m)}
+                      onInspect={() => setInspectingMachine(machine)}
                     />
                   </div>
                 ))}
               </div>
-            </div>
+            </section>
           )}
         </>
       )}
 
-      {/* 5. Marketplace Section Compact Footer */}
-      <footer className="mt-20 border-t border-white/[0.08] pt-10 pb-6 font-mono text-xs text-zinc-500">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-8 border-b border-white/5">
-          {/* Brand & Hub */}
+      {/* Footer */}
+      <footer className="mt-20 border-t border-white/[0.08] pb-6 pt-10 font-mono text-xs text-zinc-500">
+        <div className="flex flex-col items-start justify-between gap-6 border-b border-white/5 pb-8 md:flex-row md:items-center">
           <div className="space-y-1.5">
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className="relative flex items-center rounded-lg bg-white/95 px-3 py-1.5 shadow-md border border-white/20 transition-all duration-300 group-hover:bg-white group-hover:shadow-amber-400/10">
-              <Image
-                src="/PlantGrid_Logo.png"
-                alt="PlantGrid South Africa"
-                width={160}
-                height={40}
-                priority
-                className="h-8 sm:h-9 w-auto object-contain"
-              />
-            </div>
-          </Link>
+            <Link href="/" className="flex items-center gap-3">
+              <div className="rounded-lg border border-white/20 bg-white/95 px-3 py-1.5">
+                <Image
+                  src="/PlantGrid_Logo.png"
+                  alt="PlantGrid South Africa"
+                  width={160}
+                  height={40}
+                  priority
+                  className="h-8 w-auto object-contain sm:h-9"
+                />
+              </div>
+            </Link>
             <span className="text-[10px] text-zinc-400">
-              Controlled Launch: {region.label}
+              Controlled launch: {region.label}
             </span>
           </div>
 
-          {/* Quick Contact & Dispatch */}
           <div className="flex flex-wrap items-center gap-6 text-zinc-400">
             <div>
-              <span className="text-[10px] uppercase text-zinc-600 block">Direct Sourcing Desk</span>
-              <a href="tel:+27698343972" className="text-white hover:text-amber-400 transition-colors font-bold">
-                +27 69 834 3972
+              <span className="block text-[10px] uppercase text-zinc-600">
+                Direct sourcing desk
+              </span>
+              <a href={DISPATCH_HREF} className="font-bold text-white hover:text-amber-400">
+                {DISPATCH_PHONE}
               </a>
             </div>
-
             <div>
-              <span className="text-[10px] uppercase text-zinc-600 block">WhatsApp Dispatch</span>
-              <a 
-                href="https://wa.me/27698343972" 
-                target="_blank" 
+              <span className="block text-[10px] uppercase text-zinc-600">
+                WhatsApp dispatch
+              </span>
+              <a
+                href="https://wa.me/27698343972"
+                target="_blank"
                 rel="noopener noreferrer"
                 className="text-emerald-400 hover:underline"
               >
-                Chat with Desk ↗
+                Chat with desk ↗
               </a>
             </div>
           </div>
         </div>
 
-        {/* Legal Links & Copyright */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-6 text-[11px] text-zinc-500">
+        <div className="flex flex-col items-start justify-between gap-4 pt-6 text-[11px] sm:flex-row sm:items-center">
           <p>© {new Date().getFullYear()} PLANTGRID (PTY) LTD. ALL RIGHTS RESERVED.</p>
-
           <div className="flex flex-wrap items-center gap-4 text-zinc-400">
-            <Link href="/terms" className="hover:text-white hover:underline transition-colors">
-              Terms of Hire
-            </Link>
+            <Link href="/terms" className="hover:text-white hover:underline">Terms of Hire</Link>
             <span>·</span>
-            <Link href="/privacy" className="hover:text-white hover:underline transition-colors">
-              Privacy Policy
-            </Link>
+            <Link href="/privacy" className="hover:text-white hover:underline">Privacy Policy</Link>
           </div>
         </div>
       </footer>
 
-      {/* Full Machine Inspection Modal */}
       <MachineDetailModal
         machine={inspectingMachine}
         onClose={() => setInspectingMachine(null)}
@@ -611,7 +810,6 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
         regionKey={region.key}
       />
 
-      {/* Region Switcher Dialog */}
       <Dialog open={regionOpen} onOpenChange={setRegionOpen}>
         <DialogContent className="w-[calc(100%-1.5rem)] rounded-xl border-white/10 bg-zinc-950 p-5 text-zinc-100 sm:max-w-md sm:p-6">
           <DialogHeader className="text-left">
@@ -619,50 +817,43 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
               Delivery region
             </DialogTitle>
             <DialogDescription className="text-zinc-400">
-              Select your project location. Our controlled launch currently operates across KwaZulu-Natal.
+              Select the region where your project is located.
             </DialogDescription>
           </DialogHeader>
 
           <div role="radiogroup" aria-label="Delivery region" className="mt-3 space-y-2.5">
-            {REGIONS.map((r) => {
-              const active = r.key === region.key;
-              const n = machinery.filter((m) => inRegion(m, r.key)).length;
+            {REGIONS.map((item) => {
+              const active = item.key === region.key;
+              const count = machinery.filter(
+                (machine) => machine.is_active && inRegion(machine, item.key)
+              ).length;
 
               return (
                 <button
-                  key={r.key}
+                  key={item.key}
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  onClick={() => selectRegion(r.key)}
-                  className={`flex w-full items-center gap-3 rounded-lg border p-4 text-left transition-colors cursor-pointer ${
+                  onClick={() => selectRegion(item.key)}
+                  className={`flex w-full items-center gap-3 rounded-lg border p-4 text-left ${
                     active
                       ? "border-amber-400 bg-amber-400/10"
                       : "border-white/10 bg-zinc-900 hover:border-white/30"
                   }`}
                 >
-                  <MapPin
-                    className={`h-5 w-5 shrink-0 ${active ? "text-amber-400" : "text-zinc-500"}`}
-                    aria-hidden
-                  />
+                  <MapPin className={`h-5 w-5 shrink-0 ${active ? "text-amber-400" : "text-zinc-500"}`} />
                   <span className="flex-1">
                     <span className="flex items-center justify-between">
-                      <span className="font-mono text-sm font-bold text-white">{r.label}</span>
-                      {r.isActive ? (
-                        <span className="font-mono text-[9px] uppercase tracking-wider text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                          ● {r.statusLabel}
-                        </span>
-                      ) : (
-                        <span className="font-mono text-[9px] uppercase tracking-wider text-zinc-500 bg-zinc-800 px-2 py-0.5 rounded">
-                          {r.statusLabel}
-                        </span>
-                      )}
+                      <span className="font-mono text-sm font-bold text-white">{item.label}</span>
+                      <span className="font-mono text-[9px] uppercase text-zinc-500">
+                        {item.statusLabel}
+                      </span>
                     </span>
-                    <span className="block font-mono text-xs text-zinc-500 mt-0.5">
-                      {r.hub} · {n} units listed
+                    <span className="mt-0.5 block font-mono text-xs text-zinc-500">
+                      {item.hub} · {count} active units
                     </span>
                   </span>
-                  {active && <Check className="h-4 w-4 text-amber-400 shrink-0" aria-hidden />}
+                  {active && <Check className="h-4 w-4 text-amber-400" />}
                 </button>
               );
             })}
@@ -672,10 +863,6 @@ export default function MarketplaceContainer({ machinery, categories }: Props) {
     </div>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/* Card Component                                                      */
-/* ------------------------------------------------------------------ */
 
 function MarketplaceCard({
   machine,
@@ -688,14 +875,25 @@ function MarketplaceCard({
   defaultHireType?: HireType;
   onInspect: () => void;
 }) {
-  const chips = toSpecChips(machine.specs);
+  const chips = toSpecChips(machine.specs, 3);
   const daily = Number(machine.base_daily_rate);
   const weekly = Number(machine.base_weekly_rate);
+  const validDaily = Number.isFinite(daily) && daily >= 0;
+  const validWeekly = Number.isFinite(weekly) && weekly >= 0;
 
   return (
-    <article 
+    <article
+      className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-white/10 bg-zinc-900/60 transition-all hover:border-amber-400/50 hover:bg-zinc-900 hover:shadow-2xl"
       onClick={onInspect}
-      className="group flex h-full flex-col overflow-hidden rounded-xl border border-white/10 bg-zinc-900/60 transition-all duration-300 hover:border-amber-400/50 hover:bg-zinc-900 hover:shadow-2xl hover:shadow-black cursor-pointer"
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onInspect();
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      aria-label={`View ${machine.name} details`}
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden border-b border-white/[0.08] bg-zinc-950">
         {machine.image_url ? (
@@ -716,14 +914,14 @@ function MarketplaceCard({
         )}
 
         {isFastMobilization(machine) && (
-          <div className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded border border-amber-400/20 bg-zinc-950/90 px-2 py-1 font-mono text-[10px] font-bold text-amber-400 backdrop-blur">
+          <div className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded border border-amber-400/20 bg-zinc-950/90 px-2 py-1 font-mono text-[10px] font-bold text-amber-400">
             <Zap className="h-3 w-3 fill-amber-400" />
-            <span>24H MOBILIZATION</span>
+            24H MOBILIZATION
           </div>
         )}
 
         {machine.category?.name && (
-          <div className="absolute right-2.5 top-2.5 rounded bg-zinc-950/80 px-2 py-0.5 font-mono text-[10px] uppercase text-zinc-300 backdrop-blur border border-white/10">
+          <div className="absolute right-2.5 top-2.5 rounded border border-white/10 bg-zinc-950/80 px-2 py-0.5 font-mono text-[10px] uppercase text-zinc-300">
             {machine.category.name}
           </div>
         )}
@@ -734,18 +932,18 @@ function MarketplaceCard({
           {machine.name}
         </h3>
 
-        <p className="mt-1 text-[11px] font-mono text-zinc-400 group-hover:text-amber-400 transition-colors">
-          Click for full civil specs &amp; dimensions →
+        <p className="mt-1 font-mono text-[11px] text-zinc-400">
+          View equipment specifications and dimensions →
         </p>
 
         {chips.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {chips.map((c) => (
+            {chips.map((chip) => (
               <span
-                key={c.key}
+                key={chip.key}
                 className="rounded border border-white/5 bg-zinc-950 px-2 py-1 font-mono text-[10px] text-zinc-400"
               >
-                <strong className="text-zinc-200">{c.value}</strong> {c.label}
+                <strong className="text-zinc-200">{chip.value}</strong> {chip.label}
               </span>
             ))}
           </div>
@@ -755,26 +953,26 @@ function MarketplaceCard({
           <div className="flex items-baseline justify-between">
             <div>
               <span className="block font-mono text-[9px] uppercase text-zinc-500">
-                Daily Rental
+                Daily rental
               </span>
               <span className="font-mono text-base font-bold text-white">
-                {money.format(daily)}
-                <span className="text-[10px] font-normal text-zinc-500">/day</span>
+                {validDaily ? money.format(daily) : "Rate on request"}
+                {validDaily && <span className="text-[10px] font-normal text-zinc-500">/day</span>}
               </span>
             </div>
             <div className="border-l border-white/10 pl-3 text-right">
               <span className="block font-mono text-[9px] uppercase text-amber-400/80">
-                Weekly Contract
+                Weekly contract
               </span>
               <span className="font-mono text-sm font-semibold text-amber-400">
-                {money.format(weekly)}
-                <span className="text-[10px] font-normal text-amber-400/60">/wk</span>
+                {validWeekly ? money.format(weekly) : "Rate on request"}
+                {validWeekly && <span className="text-[10px] font-normal text-amber-400/60">/wk</span>}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="mt-auto pt-5" onClick={(e) => e.stopPropagation()}>
+        <div className="mt-auto pt-5" onClick={(event) => event.stopPropagation()}>
           <HireModal
             machine={{ id: machine.id, name: machine.name }}
             defaultHireType={defaultHireType}
@@ -785,10 +983,6 @@ function MarketplaceCard({
     </article>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/* Empty State                                                        */
-/* ------------------------------------------------------------------ */
 
 function EmptyState({
   query,
@@ -805,7 +999,7 @@ function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center rounded-xl border border-dashed border-white/10 bg-zinc-900/30 px-6 py-16 text-center">
-      <Search className="h-8 w-8 text-zinc-600" aria-hidden />
+      <Search className="h-8 w-8 text-zinc-600" />
       <h3 className="mt-4 max-w-md font-mono text-base font-bold text-white">
         {query
           ? `No plant matching “${query}” available in ${regionShort}`
@@ -817,7 +1011,7 @@ function EmptyState({
           <button
             type="button"
             onClick={onClear}
-            className="h-11 bg-amber-400 px-6 font-mono text-xs font-bold uppercase tracking-widest text-zinc-950 transition-colors hover:bg-amber-300 cursor-pointer"
+            className="h-11 bg-amber-400 px-6 font-mono text-xs font-bold uppercase tracking-widest text-zinc-950 hover:bg-amber-300"
           >
             Clear all filters
           </button>
@@ -825,11 +1019,7 @@ function EmptyState({
         <button
           type="button"
           onClick={onChangeRegion}
-          className={
-            hasActiveFilters
-              ? "h-11 border border-white/15 px-6 font-mono text-xs uppercase tracking-widest text-zinc-300 transition-colors hover:border-white/40 hover:text-white cursor-pointer"
-              : "h-11 bg-amber-400 px-6 font-mono text-xs font-bold uppercase tracking-widest text-zinc-950 transition-colors hover:bg-amber-300 cursor-pointer"
-          }
+          className="h-11 border border-white/15 px-6 font-mono text-xs uppercase tracking-widest text-zinc-300 hover:border-white/40 hover:text-white"
         >
           Change region
         </button>
@@ -837,10 +1027,10 @@ function EmptyState({
 
       <a
         href={DISPATCH_HREF}
-        className="mt-6 inline-flex items-center gap-2 font-mono text-xs text-zinc-400 transition-colors hover:text-amber-400"
+        className="mt-6 inline-flex items-center gap-2 font-mono text-xs text-zinc-400 hover:text-amber-400"
       >
-        <Phone className="h-3.5 w-3.5" aria-hidden />
-        Can’t find what you need? Call Direct Dispatch at {DISPATCH_PHONE}
+        <Phone className="h-3.5 w-3.5" />
+        Can't find what you need? Call {DISPATCH_PHONE}
       </a>
     </div>
   );
