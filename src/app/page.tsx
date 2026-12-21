@@ -3,11 +3,12 @@
 
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { AlertTriangle, ArrowDown, ChevronRight } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { connection } from "next/server";
 
 import HeroVideo from "@/components/HeroVideo";
 import Navbar from "@/components/Navbar";
+import PlantGridHero from "@/components/PlantGridHero";
 import MarketplaceContainer from "@/components/marketplace/MarketplaceContainer";
 
 import { createClient } from "@/lib/supabase/server";
@@ -33,60 +34,12 @@ export default function HomePage() {
       <Navbar />
 
       {/* ------------------------------------------------------------------ */}
-      {/* Section 1: Cinematic hero                                          */}
+      {/* Section 1: PlantGrid introductory carousel                        */}
       {/* ------------------------------------------------------------------ */}
 
-      <section className="relative flex h-screen w-full shrink-0 snap-start flex-col justify-between overflow-hidden px-6 pb-12 pt-24 lg:px-12">
+      <PlantGridHero>
         <HeroVideo />
-
-        <div
-          className="absolute inset-0 bg-gradient-to-b from-zinc-950/80 via-transparent to-[#09090b]"
-          aria-hidden="true"
-        />
-
-        <div
-          className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(9,9,11,0.85)_100%)]"
-          aria-hidden="true"
-        />
-
-        <div className="relative z-10 mx-auto my-auto w-full max-w-7xl text-left">
-          <h1 className="max-w-4xl font-mono text-4xl font-extralight uppercase leading-[1.05] tracking-tight text-zinc-100 sm:text-6xl lg:text-7xl">
-            Engineered
-            <br />
-            <span className="font-bold tracking-normal text-white">
-              Heavy Plant Hiring.
-            </span>
-          </h1>
-
-          <p className="mt-8 max-w-xl text-base font-light leading-relaxed text-zinc-400 sm:text-lg">
-            Order construction plant like you order materials. One billing
-            point for all your heavy-duty needs.
-          </p>
-
-          <div className="mt-10 flex flex-wrap items-center gap-6">
-            <a
-              href="#fleet"
-              className="inline-flex items-center gap-3 bg-amber-400 px-8 py-4 font-mono text-xs font-bold uppercase tracking-widest text-zinc-950 shadow-xl transition-all duration-300 hover:bg-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950"
-            >
-              <span>Enter Fleet Marketplace</span>
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </a>
-          </div>
-        </div>
-
-        <div className="relative z-10 mx-auto flex w-full max-w-7xl items-center justify-between border-t border-white/10 pt-6 font-mono text-[10px] uppercase tracking-[0.25em] text-zinc-500">
-          <a
-            href="#fleet"
-            className="flex items-center gap-2 transition-colors hover:text-amber-400 focus-visible:outline-none focus-visible:text-amber-400"
-          >
-            <span>Scroll to Open Marketplace</span>
-            <ArrowDown
-              className="h-3 w-3 animate-bounce"
-              aria-hidden="true"
-            />
-          </a>
-        </div>
-      </section>
+      </PlantGridHero>
 
       {/* ------------------------------------------------------------------ */}
       {/* Section 2: Marketplace                                             */}
@@ -179,13 +132,13 @@ async function MarketplaceContent() {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Marketplace loading state                                                  */
+/* Marketplace loading state                                                 */
 /* -------------------------------------------------------------------------- */
 
 function MarketplaceSkeleton() {
   return (
     <div
-      className="space-y-6 animate-pulse"
+      className="animate-pulse space-y-6"
       aria-busy="true"
       aria-label="Loading fleet"
     >
