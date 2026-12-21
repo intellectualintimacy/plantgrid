@@ -51,22 +51,6 @@ const slides = [
     ],
   },
   {
-    eyebrow: "The supplier problem",
-    headline: "Idle equipment",
-    highlight: "is untapped opportunity.",
-    description:
-      "Plant owners have capital tied up in machinery. When equipment is sitting idle, finding suitable work and reaching new contractors can be difficult. PlantGrid gives suppliers another channel to put their equipment in front of potential customers.",
-    panelLabel: "THE SUPPLIER CHALLENGE",
-    panelTitle: "More visibility for available fleet.",
-    panelDescription:
-      "PlantGrid helps connect participating plant yards with contractor demand beyond their existing customer networks.",
-    points: [
-      "List available machinery",
-      "Set your own wholesale hire rates",
-      "Reach contractors looking for equipment",
-    ],
-  },
-  {
     eyebrow: "The PlantGrid approach",
     headline: "From equipment search",
     highlight: "to coordinated hire.",
