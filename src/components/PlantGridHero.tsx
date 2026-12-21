@@ -71,7 +71,7 @@ const slides = [
     headline: "Your project needs equipment.",
     highlight: "Start with PlantGrid.",
     description:
-      "Whether you need one machine or several, start by exploring the fleet marketplace. Tell us what your project requires and let PlantGrid coordinate the next steps.",
+      "Whether you need one machine or several, start by exploring the fleet collection. Tell us what your project requires and let PlantGrid coordinate the next steps.",
     panelLabel: "GET STARTED",
     panelTitle: "Make your next plant-hire enquiry.",
     panelDescription:
